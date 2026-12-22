@@ -27,6 +27,7 @@ word in the code sounds, it lights up in that color.
   examples in Strudel's own reference, 504 run.
 - **Play with the code:** drag sliders, nudge numbers, mute and solo tracks, tap the tempo, and go
   back to any version you played.
+- **Or leave it on:** the radio plays one pattern after another and fades each into the next.
 - **Find things:** search and hear every sound, and look up 568 functions with examples.
 - **Your editor, if you like:** open a file, save it somewhere else, and the music follows. Vim and
   Emacs keys are built in.
@@ -76,6 +77,7 @@ The [guide](docs/guide.md) has all the keys, and what to do when your terminal c
 ```bash
 turdel "acid rye"                     # open a pattern
 turdel play song.str                  # play without the playground
+turdel radio                          # play one pattern after another
 turdel render song.str -o song.wav    # export to a WAV file
 turdel link song.str                  # print a strudel.cc link
 ```

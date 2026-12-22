@@ -222,10 +222,48 @@ test("suggests functions and sounds", () => {
   assert.equal(app.editor.code, 's("sawtooth").lpf');
 });
 
+test("the radio plays on by itself until the code is touched", async () => {
+  const { app, tui, text, frames } = start('$: s("sine*4")');
+  tui.press("alt+r");
+  await wait(500);
+  frames();
+  assert.equal(app.radio.on, true);
+  assert.equal(engine.state.playing, true);
+  assert.match(text(), /\d cpm .*radio/, "the foot says so");
+  assert.doesNotMatch(app.editor.code, /sine\*4/, "it put a pattern of its own on");
+  const first = app.editor.code;
+
+  // Its time is up and a phrase ends: the next one comes in under the one that plays.
+  const { scheduler } = engine.repl;
+  const now = performance.now;
+  performance.now = () => now.call(performance) + 10 * 60_000;
+  try {
+    scheduler.setCps(8);
+    for (let tries = 0; tries < 100 && app.editor.code === first; tries++) {
+      await wait(20);
+      frames(1);
+    }
+  } finally {
+    performance.now = now;
+  }
+  assert.notEqual(app.editor.code, first);
+  // The code is on the page before it has been evaluated.
+  await wait(60);
+  assert.ok(engine.fade, "faded, not cut");
+  assert.equal(app.radio.on, true);
+
+  tui.type(" ");
+  frames(2);
+  assert.equal(app.radio.on, false);
+  assert.equal(engine.state.playing, true, "the music does not stop with the radio");
+  assert.match(text(), /yours now/);
+  engine.stop();
+});
+
 test("opens every drawer and closes it with Escape", async () => {
   const { tui, text, frames } = start('s("sine")');
   for (const [key, title, content] of [
-    ["ctrl+p", "Commands", /Surprise me/],
+    ["ctrl+p", "Commands", /Radio: play on by itself +Alt\+R/],
     ["ctrl+o", "Patterns", /night bakery/],
     ["ctrl+b", "Sounds", /sawtooth/],
     ["ctrl+g", "Reference", /Search \d+ functions/],

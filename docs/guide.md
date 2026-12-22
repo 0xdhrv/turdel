@@ -22,6 +22,7 @@ Everything turdel does. For what it is and how to install it, see the [README](.
 | Alt+T | tracks: mute and solo |
 | Alt+G | go to a part of the code |
 | Alt+V | versions: go back to one you played |
+| Alt+R | radio: play on by itself |
 | F12 | hide the code, leave the picture |
 | Alt+= / Alt+- | nudge the number or slider under the cursor |
 | Ctrl+Space | suggestions |
@@ -36,7 +37,7 @@ Everything turdel does. For what it is and how to install it, see the [README](.
 
 Many terminals cannot send Ctrl+Enter or Ctrl+. at all. Ctrl+S, Ctrl+T and Ctrl+C work in all of them. On a Mac, most Alt keys need the terminal's Option-as-Meta setting. With Emacs keys, Ctrl+T swaps letters, so stop with Ctrl+C.
 
-On a Mac with a US keyboard, Alt+T, Alt+G, Alt+V and Alt+. also work without that setting. Everything here is in Ctrl+P, too.
+On a Mac with a US keyboard, Alt+T, Alt+G, Alt+V, Alt+R and Alt+. also work without that setting. Everything here is in Ctrl+P, too.
 
 Sliders in the code can be dragged with the mouse, and so can the scrollbar at the left edge. Vim and Emacs keys are in the settings. In Vim, `:w` plays and `:q` stops, as on strudel.cc.
 
@@ -49,6 +50,8 @@ Sliders in the code can be dragged with the mouse, and so can the scrollbar at t
 **Go to (Alt+G)** lists headings like `// --- DRUMS ---`, labels and declarations. The code follows as you move through the list; Esc goes back.
 
 **Versions (Alt+V)** keeps the last 200 versions you played of every pattern, in `~/.config/turdel/versions`. Going back to one can be undone.
+
+**Radio (Alt+R)** is for leaving it on. It plays the examples and your own patterns one after another, each once before any comes again, for about two minutes each. A change begins on a fourth cycle and takes four: the two play together while one gets quieter and the other louder, and the tempo glides from one to the other. A pattern with an error is passed over. Alt+R again keeps the one that plays; so does changing its code, and stopping the music stops the radio. `turdel radio` does the same without the playground.
 
 **Tap the tempo**, in Ctrl+P: tap Space to the beat, and Enter writes `setcpm()`.
 

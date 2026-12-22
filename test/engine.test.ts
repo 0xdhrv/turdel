@@ -70,3 +70,42 @@ test("draws every inline widget with Strudel's own painters", async () => {
   }
   engine.stop();
 });
+
+test("crossfades into the next pattern at equal power and glides to its tempo", async () => {
+  const { scheduler } = engine.repl;
+  const levels = (cycle: number) => Object.fromEntries(scheduler.pattern.queryArc(cycle, cycle + 0.01).map((hap: any) => [hap.value.s, hap.value.postgain ?? 1]));
+  await engine.evaluate('setcps(4)\ns("sine*4")');
+  await sleep(150);
+  assert.equal(await engine.evaluate('setcps(8)\ns("square*4")', true, 2), true);
+  const { from, to } = engine.fade!;
+  assert.equal(to - from, 2);
+  assert.ok(Number.isInteger(from) && from >= scheduler.now(), "begins with a whole cycle that is still to come");
+  assert.ok(engine.cps < 8, "the tempo does not jump");
+  assert.deepEqual(levels(from - 0.25), { sine: 1 });
+  const { sine, square } = levels(from + 1);
+  assert.ok(Math.abs(sine ** 2 + square ** 2 - 1) < 1e-9 && Math.abs(sine - square) < 1e-9, `${sine} and ${square}`);
+  assert.ok(levels(from + 1.5).square > levels(from + 0.5).square, "the new one keeps getting louder");
+  assert.deepEqual(levels(to), { square: 1 });
+
+  while (engine.fade) await sleep(20);
+  assert.equal(engine.cps, 8);
+  assert.equal(scheduler.pattern, engine.state.pattern);
+  assert.deepEqual(levels(to + 5), { square: 1 });
+  assert.equal(engine.state.pattern.queryArc(0, 1)[0].value.postgain, undefined, "nothing of the fade is left");
+
+  // A pattern that names no tempo gets Strudel's own, not the one before it.
+  await engine.evaluate('s("sine")', true, 1);
+  while (engine.fade) await sleep(20);
+  assert.equal(engine.cps, 0.5);
+  engine.stop();
+});
+
+test("an error during a fade leaves the old pattern as it was", async () => {
+  await engine.evaluate('setcps(4)\ns("sine*4")');
+  assert.equal(await engine.evaluate('s("bd', true, 2), false);
+  assert.equal(engine.fade, undefined);
+  assert.equal(engine.cps, 4);
+  assert.equal(await engine.evaluate('s("square")'), true);
+  assert.equal(engine.fade, undefined, "and the next change is not faded by mistake");
+  engine.stop();
+});

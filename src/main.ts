@@ -13,6 +13,7 @@ const usage = `Strudel in your terminal.
 Usage
   turdel [pattern]            open the playground
   turdel play <pattern>       play without the playground, until Ctrl+C
+  turdel radio                play one pattern after another, until Ctrl+C
   turdel render <pattern>     export to a WAV file
   turdel link <pattern>       print a strudel.cc link with the code inside
   turdel list                 list saved patterns and examples
@@ -133,6 +134,30 @@ async function play(page: Page, folders: string[], silent: boolean): Promise<voi
   process.once("SIGINT", () => process.exit(0));
 }
 
+async function radio(folders: string[], silent: boolean): Promise<void> {
+  const say = (text: string) => process.stderr.write(`${text}\n`);
+  onLog(({ message, kind }) => kind !== "log" && say(message));
+  captureConsole();
+  const [{ createEngine }, { createRadio }] = await Promise.all([import("./engine.ts"), import("./radio.ts")]);
+  const engine = await createEngine({ folders, silent, maxPolyphony: settings.maxPolyphony, audioDevice: settings.audioDevice });
+  say("Loading sounds");
+  await engine.ready;
+  const station = createRadio({
+    tracks: () => [...listExamples(), ...listPatterns()],
+    cycle: () => engine.repl.scheduler.now(),
+    async play(track, fadeCycles) {
+      const good = await engine.evaluate(track.code, true, fadeCycles);
+      if (good) say(`Playing ${track.name}`);
+      return good;
+    },
+  });
+  if (!(await station.start())) throw new Complaint("The radio found nothing it could play");
+  say("Ctrl+C stops.");
+  // This also holds the process open, as the scheduler's own timers do not.
+  setInterval(() => void station.tick(), 200);
+  process.once("SIGINT", () => process.exit(0));
+}
+
 async function render(page: Page, values: ReturnType<typeof options>["values"]): Promise<void> {
   const start = whole(values.from, "from");
   const end = whole(values.to, "to");
@@ -201,6 +226,8 @@ async function main(): Promise<void> {
   switch (command) {
     case "play":
       return play(find(needed("a pattern")), values.samples, values.silent);
+    case "radio":
+      return radio(values.samples, values.silent);
     case "render":
       return render(find(needed("a pattern")), values);
     case "link":

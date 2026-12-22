@@ -16,6 +16,7 @@ import { network } from "./net.ts";
 import { type Host, type Panel, createField, wrap } from "./drawer.ts";
 import { type Command, type PanelName, createPanels, describe } from "./panels.ts";
 import { freeName, fromLink, listExamples, listPatterns, metadata, savePattern, toLink } from "./patterns.ts";
+import { createRadio } from "./radio.ts";
 import { lookup } from "./reference.ts";
 import { startExport } from "./render.ts";
 import { createRoll, drawWave } from "./roll.ts";
@@ -214,7 +215,8 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
 
   // --- playing ---------------------------------------------------------------
 
-  async function evaluate(): Promise<void> {
+  /** With `fadeCycles`, what plays now is crossfaded into the code rather than cut off. */
+  async function evaluate(fadeCycles = 0): Promise<boolean> {
     completion = help = undefined;
     save();
     if (engine.state.loading) {
@@ -222,12 +224,13 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
       await engine.ready;
     }
     const text = editor.code;
-    const good = await engine.evaluate(text);
+    const good = await engine.evaluate(text, true, fadeCycles);
     evaluatedAt = clock;
-    if (!good) return;
+    if (!good) return false;
     if (page.kind !== "example") rememberVersion(page.name, text);
     roll.ring(clock);
     editor.adopt(engine.state.evaluation!);
+    return true;
   }
   const saveAndPlay = () => {
     save(true);
@@ -241,6 +244,41 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     if (!pick) return;
     open(pick);
     if (!engine.state.playing) void evaluate();
+  }
+
+  /** Plays on by itself: a new pattern every couple of minutes, each faded into the next. */
+  const radio = createRadio({
+    tracks: () => [...listExamples(), ...listPatterns()],
+    cycle: () => engine.repl.scheduler.now(),
+    async play(track, fadeCycles) {
+      load({ name: track.name, code: track.code, path: track.path, kind: track.example ? "example" : "library" });
+      const good = await evaluate(fadeCycles);
+      if (good) notify(`Radio: ${track.name}`);
+      return good;
+    },
+  });
+
+  function toggleRadio(): void {
+    if (radio.on) {
+      radio.stop();
+      return notify("Radio off. This one plays on.");
+    }
+    const go = () => void radio.start(page.name).then((good) => good || notify("The radio found nothing it could play", true));
+    if (page.kind === "file" && editor.code !== saved) askToSave(go);
+    else {
+      save();
+      go();
+    }
+  }
+
+  /** The radio is for leaving alone: it goes off when the music stops or the code is touched. */
+  function runRadio(): void {
+    if (!radio.on || radio.changing) return;
+    if (!engine.state.playing) radio.stop();
+    else if (editor.code !== saved) {
+      radio.stop();
+      notify("Radio off. This one is yours now.");
+    } else void radio.tick();
   }
 
   function nudge(direction: 1 | -1): void {
@@ -382,6 +420,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     { name: "Open a pattern", keys: "Ctrl+O", run: () => show("patterns") },
     { name: "New pattern", keys: "Ctrl+N", run: () => open({ name: "untitled", code: "" }) },
     { name: "Surprise me", keys: "", run: shuffle },
+    { name: "Radio: play on by itself", keys: "Alt+R", run: toggleRadio },
     { name: "Browse sounds", keys: "Ctrl+B", run: () => show("sounds") },
     {
       name: "Add a folder of sounds",
@@ -468,6 +507,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     [["alt+t", "†"], () => show("tracks")],
     [["alt+g", "©"], () => show("outline")],
     [["alt+v", "√"], () => show("versions")],
+    [["alt+r", "®"], toggleRadio],
     [["f12"], hideCode],
     [["ctrl+f"], find],
     [["ctrl+q"], leave],
@@ -761,6 +801,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     const changed = editor.code !== saved || (state.evaluation && state.playing && state.evaluation.code !== editor.code);
     x = stage.text(x, y, page.name, theme.fg, { right }) + (changed ? 1 : 2);
     if (changed) x = stage.text(x, y, "•", theme.accent) + 2;
+    if (radio.on) x = stage.text(x, y, "radio", theme.accent, { right }) + 2;
     if (settings.keybindings === "vim") x = stage.text(x, y, vim.status, theme.accent, { right }) + 2;
     const loading = state.loading ? "Loading sounds" : network.active ? "Loading" : "";
     if (loading) x = stage.text(x, y, `${"⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[Math.floor(clock / 80) % 10]} ${loading}`, theme.muted, { right }) + 2;
@@ -769,7 +810,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
       stage.text(right - speed.text.length, y, speed.text, theme.muted);
       if (x + speed.text.length > right) return;
     }
-    const hints = speed ? "" : state.playing ? `Ctrl+S update   ${settings.keybindings === "emacs" ? "Ctrl+C" : "Ctrl+T"} stop   Ctrl+P all` : "Ctrl+S play   Ctrl+P all";
+    const hints = speed ? "" : radio.on ? "Alt+R radio off   Ctrl+P all" : state.playing ? `Ctrl+S update   ${settings.keybindings === "emacs" ? "Ctrl+C" : "Ctrl+T"} stop   Ctrl+P all` : "Ctrl+S play   Ctrl+P all";
     const problem = state.error?.message ?? (message.error && message.until > performance.now() ? message.text : "");
     if (problem) {
       const lines = wrap(problem.replace(/\s+/g, " "), Math.max(20, Math.min(stage.columns - 4, 96))).slice(0, 3);
@@ -860,6 +901,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     clock = from.time;
     motion.clock = clock;
     motion.moving = false;
+    runRadio();
     const begun = performance.now();
     resizePage(from.rect.columns * 2, from.rect.rows * 4);
     if (!intro || !paintIntro(from, passed)) paintPage(from);
@@ -918,6 +960,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     keys,
     editor,
     evaluate,
+    radio,
     show,
     /** How long the picture can wait for its next frame, in milliseconds. */
     get rest() {

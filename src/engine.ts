@@ -264,12 +264,77 @@ export async function createEngine(options: EngineOptions = {}) {
     for (const painter of painters) painter(canvas, time, haps, DRAW_TIME);
   }, DRAW_TIME);
 
+  // --- crossfade -------------------------------------------------------------
+
+  /** Asked for by `evaluate`: the next pattern comes in over this many cycles, from the tempo that was. */
+  let fading: { cycles: number; cps: number; resets: boolean } | undefined;
+  let settling: ReturnType<typeof setInterval> | undefined;
+  /** What plays once no fade is under way. */
+  let plain: any;
+  /** The fade now under way, in cycles. */
+  let fade: { from: number; to: number } | undefined;
+  const beginOf = (hap: Hap): number => Number((hap.whole ?? hap.part).begin);
+
+  /** Makes each event as loud as `level` says for the cycle it begins in. Levels of 0 are not played at all. */
+  function leveled(pattern: any, level: (cycle: number) => number, foreign = false) {
+    return pattern
+      .filterHaps((hap: Hap) => level(beginOf(hap)) > 0)
+      .withHap((hap: Hap) => {
+        const amount = level(beginOf(hap));
+        const quieter = typeof hap.value === "object" && hap.value !== null ? hap.withValue((value: any) => ({ ...value, postgain: (value.postgain ?? 1) * amount })) : hap;
+        // Its code is no longer on the page, so it has no words there to light up.
+        return foreign ? quieter.setContext({ ...quieter.context, locations: [] }) : quieter;
+      });
+  }
+
+  /**
+   * Plays the old pattern and the next one together for a while, like two
+   * records: from the next whole cycle, one gets quieter as the other gets
+   * louder, at equal power, and the tempo glides from one to the other.
+   */
+  function crossfade(next: any): any {
+    const asked = fading;
+    fading = undefined;
+    clearInterval(settling);
+    fade = undefined;
+    const old = plain;
+    plain = next;
+    const { scheduler } = repl;
+    if (!asked || !old || !scheduler.started) return next;
+    const target = asked.resets ? 0.5 : scheduler.cps;
+    scheduler.setCps(asked.cps);
+    const from = Math.ceil(scheduler.now());
+    const to = from + asked.cycles;
+    fade = { from, to };
+    const progress = (cycle: number) => Math.max(0, Math.min(1, (cycle - from) / asked.cycles));
+    const finish = () => {
+      clearInterval(settling);
+      fade = undefined;
+      if (plain !== next) return;
+      scheduler.setCps(target);
+      void scheduler.setPattern(next);
+      state.pattern = next;
+    };
+    settling = setInterval(() => {
+      const now = scheduler.now();
+      if (!scheduler.started || now >= to) return finish();
+      // By ratio, as a pitch fader does: the same share of the way sounds like the same step.
+      scheduler.setCps(asked.cps * (target / asked.cps) ** progress(now));
+    }, 40);
+    settling.unref?.();
+    return core.stack(
+      leveled(old, (cycle) => (cycle < to ? Math.cos((progress(cycle) * Math.PI) / 2) : 0), true),
+      leveled(next, (cycle) => Math.sin((progress(cycle) * Math.PI) / 2)),
+    );
+  }
+
   let widgetIds: string[] = [];
   const repl = core.repl({
     // webaudioRepl() would close the very context it is given, so wire the parts by hand.
     getTime: () => context.currentTime,
     onSchedule: webaudio.webaudioOutput,
     transpiler: transpiler.transpiler,
+    editPattern: crossfade,
     beforeEval: () => {
       draw.cleanupDraw(true);
       backdrop().draws = 0;
@@ -292,11 +357,15 @@ export async function createEngine(options: EngineOptions = {}) {
     },
   });
 
-  async function evaluate(code: string, autostart = true): Promise<boolean> {
+  /** With `fadeCycles`, what plays now is not cut off: the two are crossfaded over that many cycles. */
+  async function evaluate(code: string, autostart = true, fadeCycles = 0): Promise<boolean> {
     state.pending = true;
     state.error = undefined;
+    // A pattern that sets no tempo was written for Strudel's own, not for the one the last pattern left behind.
+    fading = fadeCycles > 0 && state.playing ? { cycles: fadeCycles, cps: repl.scheduler.cps, resets: !/\bset[cC]p[sm]\s*\(/.test(code) } : undefined;
     // Strudel refuses empty code; an empty page is simply silence.
     const pattern = await repl.evaluate(code.trim() ? code : "silence", autostart);
+    fading = undefined;
     state.pending = false;
     if (!pattern) return false;
     const { miniLocations, widgets: specs, sliders } = repl.state;
@@ -458,6 +527,10 @@ export async function createEngine(options: EngineOptions = {}) {
     get cps(): number {
       return repl.scheduler.cps;
     },
+    /** The crossfade under way, in cycles, if there is one. */
+    get fade() {
+      return fade;
+    },
     /** Which inline visuals nobody can see right now. */
     hide(ids: Set<string>) {
       hidden = ids;
@@ -480,6 +553,7 @@ export async function createEngine(options: EngineOptions = {}) {
       webaudio.setMultiChannelOrbits(multiChannel);
     },
     async close() {
+      clearInterval(settling);
       drawer.stop();
       repl.stop();
       await context.close();
