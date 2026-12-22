@@ -6,11 +6,23 @@ import { spawn } from "node:child_process";
 import { registerHooks } from "node:module";
 import { extname } from "node:path";
 import { type Canvas, createCanvas } from "@napi-rs/canvas";
-import * as webaudio from "node-web-audio-api";
+import { Complaint } from "./complaint.ts";
 import { log } from "./log.ts";
 
 const scope = globalThis as any;
-const audio: any = (webaudio as any).default ?? webaudio;
+
+/** What Linux distributions call the libraries that node-web-audio-api is linked to. */
+const LIBRARIES: Record<string, string> = {
+  "libpipewire-0.3.so.0": "libpipewire-0.3-0t64 on Ubuntu and Debian (libpipewire-0.3-0 on older ones), pipewire-libs on Fedora, libpipewire on Arch",
+  "libasound.so.2": "libasound2t64 on Ubuntu and Debian (libasound2 on older ones), alsa-lib on Fedora and Arch",
+};
+const webaudio = await import("node-web-audio-api").catch((error: Error) => {
+  const [, missing] = error.message.match(/^(lib\S+): cannot open shared object file/) ?? [];
+  if (!missing) throw error;
+  const wanted = LIBRARIES[missing];
+  throw new Complaint(`turdel needs the audio library ${missing}, which this system does not have.${wanted ? ` Install ${wanted}.` : ""}`);
+});
+const audio: any = webaudio.default ?? webaudio;
 
 // --- events ----------------------------------------------------------------
 

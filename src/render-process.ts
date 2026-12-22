@@ -1,15 +1,15 @@
 // The other end of render.ts: renders one pattern to a WAV file and exits.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { createEngine } from "./engine.ts";
 import { captureConsole, entries, onLog } from "./log.ts";
 import type { ExportOptions, RenderMessage } from "./render.ts";
-import { renderWav } from "./offline.ts";
 
 const send = (message: RenderMessage) => new Promise<void>((sent) => process.send!(message, () => sent()));
 
 async function render(options: ExportOptions): Promise<void> {
   const { code, start, end, file, folders } = options;
+  // Loaded here, so that a failure to is reported like any other.
+  const [{ createEngine }, { renderWav }] = await Promise.all([import("./engine.ts"), import("./offline.ts")]);
   const engine = await createEngine({ silent: true, folders });
   await engine.ready;
   if (!(await engine.evaluate(code, false))) throw engine.state.error ?? new Error("The code did not make a pattern");

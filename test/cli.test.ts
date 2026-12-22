@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 
 const home = mkdtempSync(join(tmpdir(), "turdel-cli-"));
 const bin = fileURLToPath(new URL("../bin/turdel.js", import.meta.url));
-const run = (args: string[], input = "") => {
-  const { status, stdout, stderr } = spawnSync(process.execPath, [bin, ...args], { input, encoding: "utf8", cwd: home, env: { ...process.env, TURDEL_HOME: home } });
+const run = (args: string[], input = "", flags: string[] = []) => {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [...flags, bin, ...args], { input, encoding: "utf8", cwd: home, env: { ...process.env, TURDEL_HOME: home } });
   return { status, stdout, stderr };
 };
 
@@ -54,4 +54,25 @@ test("round-trips code through a link", () => {
   writeFileSync(join(home, "same.js"), 's("sine") // ü');
   assert.equal(run(["link", stdout.trim()]).stdout, stdout);
   assert.equal(run(["link", "same.js"]).stdout, stdout);
+});
+
+test("says which library to install where Linux lacks one", () => {
+  const broken = (library: string) => {
+    const source = `throw new Error("${library}: cannot open shared object file: No such file or directory")`;
+    const hook = `
+      import { registerHooks } from "node:module";
+      registerHooks({
+        load: (url, context, next) =>
+          url.includes("node-web-audio-api") ? { format: "module", shortCircuit: true, source: ${JSON.stringify(source)} } : next(url, context),
+      });
+      for (const stream of [process.stdin, process.stdout]) Object.defineProperty(stream, "isTTY", { value: true });`;
+    return ["--import", `data:text/javascript,${encodeURIComponent(hook)}`];
+  };
+  for (const args of [["night bakery"], ["play", "night bakery"], ["render", "night bakery"]]) {
+    const { status, stderr } = run(args, "", broken("libpipewire-0.3.so.0"));
+    assert.equal(status, 1, args.join(" "));
+    assert.match(stderr, /needs the audio library libpipewire-0\.3\.so\.0.*Install libpipewire-0\.3-0t64 on Ubuntu/, args.join(" "));
+    assert.doesNotMatch(stderr, /\n\s+at /);
+  }
+  assert.match(run(["play", "night bakery"], "", broken("libdbus-1.so.3")).stderr, /needs the audio library libdbus-1\.so\.3, which this system does not have\.\n$/);
 });

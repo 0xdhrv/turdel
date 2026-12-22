@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
-import { parseArgs } from "node:util";
+import { inspect, parseArgs } from "node:util";
+import { Complaint } from "./complaint.ts";
 import { onLog, captureConsole } from "./log.ts";
 import { freeName, fromLink, listExamples, listPatterns, metadata, savePattern, toLink } from "./patterns.ts";
 import { createPace } from "./pace.ts";
@@ -32,8 +33,6 @@ Options
   -h, --help
   -v, --version
 `;
-
-class Complaint extends Error {}
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
@@ -226,6 +225,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => {
-  console.error(error instanceof Complaint ? error.message : error);
+  // Not through the console, which may be captured by now.
+  process.stderr.write(`${error instanceof Complaint ? error.message : inspect(error)}\n`);
   process.exit(1);
 });
