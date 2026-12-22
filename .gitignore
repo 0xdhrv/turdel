@@ -1,6 +1,7 @@
 node_modules/
 dist/
 *.wav
+*.tgz
 .DS_Store
 .shots/
 .claude/

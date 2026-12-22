@@ -3,26 +3,28 @@ name: Publish to npm
 on:
   release:
     types: [published]
+  # Tests and packs, and publishes nothing.
+  workflow_dispatch:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  publish:
-    if: ${{ !github.event.release.prerelease }}
+  pack:
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-          registry-url: https://registry.npmjs.org
           package-manager-cache: false
 
       - name: Verify release version
+        if: github.event_name == 'release'
         run: |
           VERSION=$(node -p "require('./package.json').version")
           if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
@@ -46,6 +48,34 @@ jobs:
       - name: Build and try the npm package
         run: npm run check:package
 
-      # Built above; skip prepack so npm doesn't build a second time.
+      # Built above.
+      - name: Pack
+        run: npm pack --ignore-scripts
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: turdel-sounds-*.tgz
+          if-no-files-found: error
+
+  # The only job that may publish. It runs no code of ours or of a dependency.
+  publish:
+    needs: pack
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+
       - name: Publish to npm
-        run: npm publish --access public --ignore-scripts
+        run: npm publish ./turdel-sounds-*.tgz --access public --ignore-scripts
