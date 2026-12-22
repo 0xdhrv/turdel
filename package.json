@@ -1,9 +1,16 @@
 {
   "name": "turdel",
   "version": "0.1.0",
-  "private": true,
   "description": "A Strudel player and live-coding playground for the terminal.",
-  "keywords": ["strudel", "live-coding", "music", "tui", "terminal", "tidalcycles", "audio"],
+  "keywords": [
+    "strudel",
+    "live-coding",
+    "music",
+    "tui",
+    "terminal",
+    "tidalcycles",
+    "audio"
+  ],
   "homepage": "https://turdel.dhrv.pw",
   "repository": {
     "type": "git",
@@ -14,7 +21,7 @@
   "author": "0xdhrv",
   "type": "module",
   "bin": {
-    "turdel": "./bin/turdel.js"
+    "turdel": "bin/turdel.js"
   },
   "files": [
     "bin",

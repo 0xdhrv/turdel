@@ -24,8 +24,8 @@ Every release:
 
 The first one is different, because npm only takes releases from GitHub for a package that is there already:
 
-1. Remove `"private": true` from `package.json`. It is there so that nothing is published by accident.
-2. Follow steps 1 to 3 above, then publish by hand:
+1. Follow steps 1 to 3 above, then log in with `npm login`.
+2. Publish by hand:
 
    ```bash
    npm publish
