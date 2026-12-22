@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.wrangler/
+# Berkeley Mono is licensed to its buyer, not to everyone who clones this. Without it the page uses JetBrains Mono.
+public/fonts/berkeley-mono-regular.woff2

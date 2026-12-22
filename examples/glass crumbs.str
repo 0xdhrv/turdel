@@ -1,0 +1,8 @@
+// @title glass crumbs
+setcpm(20)
+
+$: n(irand(12).segment(8)).scale("a4:minor:pentatonic")
+  .s("gm_celesta").degradeBy(.35).room(.9).size(8).delay(.5)
+  ._pitchwheel()
+
+$: note("<a2,e3 f2,c3 g2,d3 a2,e3>").s("gm_pad_warm").gain(.5).lpf(1200)

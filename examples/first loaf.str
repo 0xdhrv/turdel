@@ -1,0 +1,7 @@
+// @title first loaf
+// Change a number, then press Ctrl+S.
+$: s("bd sd bd [sd cp]").bank("tr808")
+
+$: s("hh*8").gain("[.3 .7]*4")
+
+$: note("c2 c2 eb2 <g2 bb1>").s("square").lpf(500)

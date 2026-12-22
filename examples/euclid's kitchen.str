@@ -1,0 +1,10 @@
+// @title euclid's kitchen
+setcpm(32)
+
+$: s("bd(5,8), rim(3,8,2), hh(7,16)").bank("tr707").gain(.8)
+
+$: note("<a2 a2 c3 g2>(3,8,<0 2>)").s("gm_marimba").room(.3)
+
+$: note("a4 c5 e5 g5".euclid("<3 5>", 8)).s("gm_kalimba")
+  .jux(rev).delay(.25)
+  ._pianoroll()

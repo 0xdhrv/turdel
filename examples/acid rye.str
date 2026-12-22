@@ -1,0 +1,12 @@
+// @title acid rye
+setcpm(33)
+
+$: note("c2 [c3 c2] eb2 <g1 bb1> c2 [~ c3] <f2 gb2> c2".fast(2))
+  .s("sawtooth").ftype("ladder")
+  .lpf(slider(380, 80, 2400)).lpenv(slider(4, 0, 8)).lpq(12)
+  .decay(.14).sustain(0).distort(.6).gain(.7)
+  ._pianoroll({ height: 130 })
+
+// The kick ducks everything on orbit 2.
+$: s("hh*8, ~ cp ~ cp").bank("tr909").gain(.5).orbit(2)
+$: s("bd*4").bank("tr909").duckorbit(2)

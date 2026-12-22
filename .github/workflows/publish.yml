@@ -1,0 +1,51 @@
+name: Publish to npm
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Verify release version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "Release tag must be v$VERSION"
+            exit 1
+          fi
+
+      # node-web-audio-api links to ALSA, even when it plays into nothing.
+      - name: Install the audio library
+        run: sudo apt-get update && sudo apt-get install -y libasound2t64
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Types
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build and try the npm package
+        run: npm run check:package
+
+      # Built above; skip prepack so npm doesn't build a second time.
+      - name: Publish to npm
+        run: npm publish --access public --ignore-scripts

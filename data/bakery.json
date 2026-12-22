@@ -1,0 +1,18 @@
+{
+  "cherryJam": { "background": "#1f0a12", "foreground": "#ffe9e4", "caret": "#ff5472", "fillings": ["#ff5472", "#f7d35c", "#7fd1ae", "#ffb199", "#c98aff", "#ff8c42"] },
+  "matcha": { "background": "#10190f", "foreground": "#eaf2dc", "caret": "#b8e05a", "fillings": ["#b8e05a", "#f0a5b5", "#5fc394", "#f4e6a8", "#e89b4b", "#7fbfd6"] },
+  "blueberry": { "background": "#0d1030", "foreground": "#e8eaff", "caret": "#ffd37a", "fillings": ["#8fa2ff", "#ff86c8", "#6fe0e8", "#ffd37a", "#b98cff", "#7ee29a"] },
+  "burntSugar": { "background": "#1c0f06", "foreground": "#ffe8c9", "caret": "#ffa62b", "fillings": ["#ffa62b", "#ff6a3d", "#ffe49b", "#9fc47c", "#c98a62", "#ee7597"] },
+  "espresso": { "background": "#17110d", "foreground": "#eadfce", "caret": "#e8ac72", "fillings": ["#e8ac72", "#8fb0b8", "#a8bf8f", "#e9dcc0", "#d9806a", "#c493a6"] },
+  "squidInk": { "background": "#050607", "foreground": "#f3f3ee", "caret": "#ff4338", "fillings": ["#f3f3ee", "#ff4338", "#9a9da1", "#ffb4ae", "#c9c9c2", "#6f7478"] },
+  "gummyBears": { "background": "#14081f", "foreground": "#fdf2ff", "caret": "#ffe600", "fillings": ["#ff3d90", "#21e6c1", "#ffe600", "#4aa3ff", "#ff7a00", "#8cff3f", "#c65cff"] },
+  "mintIce": { "background": "#061a1c", "foreground": "#e0fbf4", "caret": "#5ff2c8", "fillings": ["#5ff2c8", "#ff9e8a", "#7fc8ff", "#f2f7a1", "#b7a6ff", "#38b6a6"] },
+  "nightOven": { "background": "#0e0706", "foreground": "#ffd9b8", "caret": "#ff6a2b", "fillings": ["#ff6a2b", "#ffb000", "#ffe9a8", "#e8403a", "#ff9c7a", "#b0654a"] },
+  "raveCake": { "background": "#08090a", "foreground": "#efffe8", "caret": "#c6ff00", "fillings": ["#c6ff00", "#ff2fd0", "#00e5ff", "#ff7a1a", "#9b70ff", "#ffffff"] },
+  "seaSalt": { "background": "#0a1c2e", "foreground": "#eaf4f7", "caret": "#ff8f70", "fillings": ["#ff8f70", "#7cd4e6", "#f6dfa4", "#9be0b0", "#a7b6ff", "#f28db2"] },
+  "willowPlate": { "background": "#1433a6", "foreground": "#f5f7ff", "caret": "#ffe27a", "fillings": ["#ffffff", "#ffe27a", "#6fb0ff", "#ffb3c7", "#8ff0dc", "#d3c4ff"] },
+  "flour": { "background": "#faf5ec", "foreground": "#3b2a26", "caret": "#c2410c", "fillings": ["#c2410c", "#9d174d", "#4d7c0f", "#1d4ed8", "#a16207", "#0f766e", "#7e22ce"] },
+  "lemonCurd": { "background": "#fff1a0", "foreground": "#2d2600", "caret": "#c2185b", "fillings": ["#c2185b", "#00695c", "#b34700", "#283593", "#6a1b9a", "#33691e"] },
+  "strawberryMilk": { "background": "#ffe3ea", "foreground": "#4a1030", "caret": "#c2185b", "fillings": ["#c2185b", "#00796b", "#7b1fa2", "#b84300", "#1e5bb8", "#4f6f00"] },
+  "pistachio": { "background": "#e4efd4", "foreground": "#1f3018", "caret": "#b0245a", "fillings": ["#3f7d20", "#b0245a", "#8a5a00", "#0f6f78", "#5b3fa8", "#b5460f"] }
+}

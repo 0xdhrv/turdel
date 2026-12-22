@@ -1,0 +1,488 @@
+// Strudel itself, hosted outside a browser. Everything musical — the pattern
+// language, transpiler, scheduler, synths, samples and visuals — is the
+// published @strudel code; this file only introduces the parts to each other.
+import "./shim.ts";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { basename, extname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { Scale } from "@tonaljs/tonal";
+import { log } from "./log.ts";
+import { installFetchCache } from "./net.ts";
+import { type CanvasElement, ListElement, backdrop, createCanvasElement, openAudio, registerElement, removeElement } from "./shim.ts";
+import type { Theme } from "./theme.ts";
+
+const scope = globalThis as any;
+
+export type Hap = any;
+
+/**
+ * When an event begins and ends, in cycles. Strudel works these out as exact
+ * fractions each time they are asked for, which adds up over a frame.
+ */
+export function spanOf(hap: Hap): { begin: number; end: number } {
+  let span = spans.get(hap);
+  if (!span) {
+    span = hap.whole ? { begin: Number(hap.whole.begin), end: Number(hap.endClipped) } : { begin: Number.NaN, end: Number.NaN };
+    spans.set(hap, span);
+  }
+  return span;
+}
+const spans = new WeakMap<object, { begin: number; end: number }>();
+export const isSounding = (hap: Hap, now: number): boolean => spanOf(hap).begin <= now && spanOf(hap).end >= now;
+export type SoundGroup = "samples" | "drums" | "synths" | "soundfonts" | "user";
+
+export interface Sound {
+  name: string;
+  group: SoundGroup;
+  /** How many variations `n` can pick from. */
+  count: number;
+}
+
+export interface WidgetSpec {
+  id: string;
+  type: string;
+  /** Where in the code its call ends: it is shown under that line. */
+  to: number;
+}
+
+export interface SliderSpec {
+  id: string;
+  from: number;
+  to: number;
+  value: string;
+  min: number;
+  max: number;
+  step: number | undefined;
+}
+
+export interface Evaluation {
+  code: string;
+  locations: [number, number][];
+  widgets: WidgetSpec[];
+  sliders: SliderSpec[];
+}
+
+export interface EngineOptions {
+  /** Plays into nothing: for tests, and for machines without a sound card. */
+  silent?: boolean;
+  /** Skips the default sample banks. */
+  bare?: boolean;
+  /** Folders of audio files to add as sounds. */
+  folders?: string[];
+  maxPolyphony?: number;
+  multiChannelOrbits?: boolean;
+  audioDevice?: string;
+  /** Builds the audio context; the WAV renderer passes an offline one. */
+  context?: () => any;
+}
+
+/** Terminal pixels are about this many times bigger than the ones Strudel's drawing defaults assume. */
+const PIXEL_SCALE = 4;
+export const WIDGETS = ["_pianoroll", "_punchcard", "_spiral", "_scope", "_pitchwheel", "_spectrum", "_print"] as const;
+
+/** How much of the pattern around now is kept for drawing, in cycles, as on strudel.cc. */
+const DRAW_TIME: [number, number] = [-2, 2];
+
+export type Engine = Awaited<ReturnType<typeof createEngine>>;
+
+export async function createEngine(options: EngineOptions = {}) {
+  installFetchCache();
+  document.addEventListener("strudel.log", (event: any) => {
+    const { message, type } = event.detail;
+    log(message, type === "error" || /\berror\b/i.test(message) ? "error" : type === "highlight" ? "highlight" : "log");
+  });
+
+  const [core, mini, tonal, webaudio, draw, transpiler, xen, edo, soundfonts, midi, osc, mondo, mqtt] = await Promise.all([
+    import("@strudel/core"),
+    import("@strudel/mini"),
+    import("@strudel/tonal"),
+    import("@strudel/webaudio"),
+    import("@strudel/draw"),
+    import("@strudel/transpiler"),
+    import("@strudel/xen"),
+    import("@strudel/edo"),
+    import("@strudel/soundfonts"),
+    import("@strudel/midi"),
+    import("@strudel/osc"),
+    import("@strudel/mondo"),
+    import("@strudel/mqtt"),
+  ]);
+  const { Pattern } = core;
+
+  // --- audio -----------------------------------------------------------------
+
+  let silent = options.silent ?? false;
+  let context: any;
+  if (options.context) {
+    context = options.context();
+  } else {
+    try {
+      context = openAudio(silent ? { sinkId: { type: "none" } } : { latencyHint: "balanced", sinkId: options.audioDevice || "" });
+    } catch (error) {
+      log(`[audio] no output: ${(error as Error).message}. Playing silently.`, "error");
+      silent = true;
+      context = openAudio({ sinkId: { type: "none" } });
+    }
+  }
+  webaudio.setAudioContext(context);
+  await webaudio.initAudio({ maxPolyphony: options.maxPolyphony, multiChannelOrbits: options.multiChannelOrbits });
+
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 2048;
+  analyser.smoothingTimeConstant = 0.7;
+  let tapped: any;
+  /** Listens to the master output, again after Strudel has rebuilt it. */
+  function tap() {
+    const output = webaudio.getSuperdoughAudioController().output.destinationGain;
+    if (output && output !== tapped) {
+      output.connect(analyser);
+      tapped = output;
+    }
+  }
+
+  // --- sliders ---------------------------------------------------------------
+
+  const sliderValues: Record<string, number> = {};
+  const sliderScope = {
+    slider: (value: number) => core.pure(value),
+    sliderWithID: (id: string, value: number) => {
+      sliderValues[id] = value;
+      return core.ref(() => sliderValues[id]);
+    },
+  };
+
+  // --- visuals ---------------------------------------------------------------
+
+  /** Sizes given in browser pixels, scaled to terminal ones. */
+  function scaled(given: Record<string, any>, presets: Record<string, number>) {
+    const sizes: Record<string, number> = { ...presets };
+    for (const key of ["thickness", "hapRadius", "margin", "size", "playheadThickness"]) {
+      if (typeof given[key] === "number") sizes[key] = Math.max(1, given[key] / PIXEL_SCALE);
+    }
+    return { ...given, ...sizes };
+  }
+
+  // The full-screen visuals and the inline ones share these presets.
+  const presets: Record<string, Record<string, number>> = {
+    spiral: { size: 20 },
+    tscope: { thickness: 1.4 },
+    scope: { thickness: 1.4 },
+    pitchwheel: { thickness: 1, hapRadius: 2, margin: 2 },
+  };
+  for (const [name, sizes] of Object.entries(presets)) {
+    const method = Pattern.prototype[name];
+    Pattern.prototype[name] = function (given: Record<string, any> = {}) {
+      return method.call(this, given.scaled ? given : scaled(given, sizes));
+    };
+  }
+
+  function widgetCanvas(id: string, given: Record<string, any>) {
+    const canvas: CanvasElement = createCanvasElement(
+      Math.max(8, Math.round(given.width / PIXEL_SCALE)),
+      Math.max(8, Math.round(given.height / PIXEL_SCALE / 4) * 4),
+    );
+    registerElement(id, canvas);
+    return canvas.getContext("2d");
+  }
+
+  const widgets: Record<string, (id: string, given: any, pattern: any) => any> = {
+    _pianoroll: (id, given, pattern) => {
+      const all = { width: 500, height: 60, fold: 1, ...given };
+      return pattern.tag(id).pianoroll({ ...all, ctx: widgetCanvas(id, all), id });
+    },
+    _punchcard: (id, given, pattern) => {
+      const all = { width: 500, height: 60, fold: 1, ...given };
+      return pattern.tag(id).punchcard({ ...all, ctx: widgetCanvas(id, all), id });
+    },
+    _spiral: (id, given, pattern) => {
+      const size = given.size ?? 275;
+      const all = { width: size, height: size, ...given };
+      const sized = { ...scaled(all, {}), size: size / 5 / PIXEL_SCALE, scaled: true };
+      return pattern.tag(id).spiral({ ...sized, ctx: widgetCanvas(id, all), id });
+    },
+    _scope: (id, given, pattern) => {
+      const all = { width: 500, height: 60, pos: 0.5, scale: 1, ...given };
+      return pattern.tag(id).scope({ ...all, ctx: widgetCanvas(id, all), id });
+    },
+    _pitchwheel: (id, given, pattern) => {
+      const size = given.size ?? 200;
+      const all = { width: size, height: size, ...given };
+      return pattern.pitchwheel({ ...all, ctx: widgetCanvas(id, all), id });
+    },
+    _spectrum: (id, given, pattern) => {
+      const size = given.size ?? 200;
+      const all = { width: size, height: size, ...given };
+      return pattern.spectrum({ ...all, ctx: widgetCanvas(id, all), id });
+    },
+    _print: (id, given, pattern) => {
+      const element = new ListElement();
+      registerElement(id, element);
+      return pattern.print({ width: 600, height: 100, maxLines: 500, ...given, el: element, id });
+    },
+  };
+  /** The inline visuals that are scrolled out of sight. Drawing them would cost as much as if they were not. */
+  let hidden = new Set<string>();
+  let creating: string | undefined;
+  const { onPaint } = Pattern.prototype;
+  Pattern.prototype.onPaint = function (painter: (...given: any[]) => void) {
+    const id = creating;
+    return onPaint.call(this, id === undefined ? painter : (...given: any[]) => hidden.has(id) || painter(...given));
+  };
+  for (const [name, create] of Object.entries(widgets)) {
+    transpiler.registerWidgetType(name);
+    Pattern.prototype[name] = function (id: string, given: any = {}) {
+      creating = id;
+      try {
+        return create(id, given, this);
+      } finally {
+        creating = undefined;
+      }
+    };
+  }
+
+  // --- repl ------------------------------------------------------------------
+
+  const state = {
+    playing: false,
+    pending: false,
+    /** What is still loading, for the status line; empty when ready. */
+    loading: "sounds",
+    error: undefined as Error | undefined,
+    pattern: undefined as any,
+    evaluation: undefined as Evaluation | undefined,
+    /** Counts evaluations, so views can react to a new one. */
+    revision: 0,
+  };
+  let visible: Hap[] = [];
+  let playhead = 0;
+
+  const drawer = new draw.Drawer((haps: Hap[], time: number, _: unknown, painters: any[]) => {
+    visible = haps;
+    playhead = time;
+    if (painters.length === 0) return;
+    const canvas = backdrop().getContext("2d");
+    for (const painter of painters) painter(canvas, time, haps, DRAW_TIME);
+  }, DRAW_TIME);
+
+  let widgetIds: string[] = [];
+  const repl = core.repl({
+    // webaudioRepl() would close the very context it is given, so wire the parts by hand.
+    getTime: () => context.currentTime,
+    onSchedule: webaudio.webaudioOutput,
+    transpiler: transpiler.transpiler,
+    beforeEval: () => {
+      draw.cleanupDraw(true);
+      backdrop().draws = 0;
+      for (const id of widgetIds) removeElement(id);
+    },
+    onEvalError: (error: Error) => {
+      state.error = error;
+      state.pending = false;
+    },
+    onToggle: (playing: boolean) => {
+      state.playing = playing;
+      if (playing) {
+        drawer.start(repl.scheduler);
+      } else {
+        drawer.stop();
+        visible = [];
+        draw.cleanupDraw(true);
+        backdrop().draws = 0;
+      }
+    },
+  });
+
+  async function evaluate(code: string, autostart = true): Promise<boolean> {
+    state.pending = true;
+    state.error = undefined;
+    // Strudel refuses empty code; an empty page is simply silence.
+    const pattern = await repl.evaluate(code.trim() ? code : "silence", autostart);
+    state.pending = false;
+    if (!pattern) return false;
+    const { miniLocations, widgets: specs, sliders } = repl.state;
+    const inline = specs.filter((spec: any) => spec.type !== "slider");
+    state.pattern = pattern;
+    state.evaluation = {
+      code,
+      locations: miniLocations,
+      widgets: inline.map((spec: any) => ({ id: transpiler.getWidgetID(spec), type: spec.type, to: spec.to })),
+      sliders: sliders.map((spec: any) => ({ ...spec, id: `slider_${spec.from}` })),
+    };
+    widgetIds = state.evaluation.widgets.map((widget) => widget.id);
+    state.revision++;
+    if (state.playing) drawer.invalidate(repl.scheduler);
+    tap();
+    return true;
+  }
+
+  // --- sounds ----------------------------------------------------------------
+
+  /** Adds a folder of audio files: each subfolder is a sound, and so is each loose file. */
+  async function addFolder(folder: string): Promise<number> {
+    const root = resolve(folder);
+    if (!existsSync(root) || !statSync(root).isDirectory()) throw new Error(`No folder at ${root}`);
+    const playable = (file: string) => /^\.(wav|mp3|ogg|flac|aiff?|m4a)$/i.test(extname(file));
+    const url = (...path: string[]) => pathToFileURL(join(root, ...path)).href;
+    const named = (name: string) => name.toLowerCase().replace(/[^\w]+/g, "_");
+    const found: Record<string, string[]> = {};
+    for (const entry of readdirSync(root, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        const files = readdirSync(join(root, entry.name)).filter(playable).sort();
+        if (files.length) found[named(entry.name)] = files.map((file) => url(entry.name, file));
+      } else if (playable(entry.name)) {
+        found[named(basename(entry.name, extname(entry.name)))] = [url(entry.name)];
+      }
+    }
+    await webaudio.samples(found, "");
+    return Object.keys(found).length;
+  }
+
+  async function prebake(): Promise<void> {
+    webaudio.registerSynthSounds();
+    webaudio.registerZZFXSounds();
+    if (options.bare) return;
+    soundfonts.registerSoundfonts();
+    const dough = "https://raw.githubusercontent.com/felixroos/dough-samples/main";
+    const banks: [string, Record<string, unknown>][] = [
+      [`${dough}/tidal-drum-machines.json`, { prebake: true, tag: "drum-machines" }],
+      [`${dough}/piano.json`, { prebake: true }],
+      [`${dough}/Dirt-Samples.json`, { prebake: true }],
+      [`${dough}/vcsl.json`, { prebake: true }],
+      [`${dough}/mridangam.json`, { prebake: true, tag: "drum-machines" }],
+      ["https://raw.githubusercontent.com/tidalcycles/uzu-drumkit/main/strudel.json", { prebake: true, tag: "drum-machines" }],
+    ];
+    const results = await Promise.allSettled(banks.map(([url, tags]) => webaudio.samples(url, undefined, tags)));
+    const failed = results.filter((result) => result.status === "rejected").length;
+    if (failed) log(`[sounds] ${failed} of ${banks.length} sample banks could not be loaded. Synths still work.`, "error");
+    try {
+      await webaudio.aliasBank("https://raw.githubusercontent.com/todepond/samples/main/tidal-drum-machines-alias.json");
+    } catch {
+      log("[sounds] short names for drum machines could not be loaded", "warning");
+    }
+  }
+
+  const maxPan = core.noteToMidi("C8");
+  Pattern.prototype.piano = function () {
+    return this.fmap((value: any) => ({ ...value, clip: value.clip ?? 1 }))
+      .s("piano")
+      .release(0.1)
+      .fmap((value: any) => {
+        const pan = Math.min(Math.round(core.valueToMidi(value)) / maxPan, 1) * 0.5 + 0.25;
+        return { ...value, pan: (value.pan || 1) * pan };
+      });
+  };
+
+  const hydra = () => {
+    throw new Error("Hydra needs WebGL, which a terminal does not have");
+  };
+  core.registerControl("markcss");
+  await core.evalScope(core, mini, tonal, webaudio, draw, xen, edo, soundfonts, midi, osc, mondo, mqtt, sliderScope, {
+    initHydra: hydra,
+    clearHydra: () => {},
+  });
+
+  const ready = (async () => {
+    await prebake();
+    for (const folder of options.folders ?? []) {
+      try {
+        log(`[sounds] added ${await addFolder(folder)} sounds from ${folder}`);
+      } catch (error) {
+        log(`[sounds] ${(error as Error).message}`, "error");
+      }
+    }
+    state.loading = "";
+  })();
+
+  function sounds(): Sound[] {
+    return Object.entries<any>(webaudio.soundMap.get())
+      .filter(([name]) => !name.startsWith("_"))
+      .map(([name, { data }]) => {
+        const { samples, type, tag, prebake: builtin, fonts } = data;
+        const count = Array.isArray(samples) ? samples.length : samples ? Object.keys(samples).length : (fonts?.length ?? 1);
+        const group: SoundGroup =
+          type === "soundfont" ? "soundfonts" : type === "synth" ? "synths" : !builtin ? "user" : tag === "drum-machines" ? "drums" : "samples";
+        return { name, group, count };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async function preview(sound: Sound, n = 0): Promise<void> {
+    const value: Record<string, unknown> = { s: sound.name, n, clip: 1, release: 0.4, duration: 0.5 };
+    if (sound.group === "synths" || sound.group === "soundfonts") value.note = 48;
+    try {
+      await webaudio.superdough(value, context.currentTime + 0.05, 0.6, 1, 0);
+      tap();
+    } catch (error) {
+      log(`[sounds] ${sound.name}: ${(error as Error).message}`, "error");
+    }
+  }
+
+  // --- signal ----------------------------------------------------------------
+
+  const wave = new Float32Array(analyser.fftSize);
+  const spectrum = new Uint8Array(analyser.frequencyBinCount);
+
+  return {
+    core,
+    webaudio,
+    context,
+    state,
+    ready,
+    analyser,
+    repl,
+    silent,
+    evaluate,
+    addFolder,
+    sounds,
+    /** Scale names as mini-notation takes them, without spaces. */
+    scales: Scale.names().map((name) => name.replaceAll(" ", ":")),
+    preview,
+    stop: () => repl.stop(),
+    /** The master output right now, -1 to 1. */
+    wave(): Float32Array {
+      analyser.getFloatTimeDomainData(wave);
+      return wave;
+    },
+    /** How loud each frequency is right now, 0 to 255, from low to high. */
+    spectrum(): Uint8Array {
+      analyser.getByteFrequencyData(spectrum);
+      return spectrum;
+    },
+    get haps() {
+      return visible;
+    },
+    /** The current position in cycles. */
+    get time() {
+      return state.playing ? playhead : 0;
+    },
+    get cps(): number {
+      return repl.scheduler.cps;
+    },
+    /** Which inline visuals nobody can see right now. */
+    hide(ids: Set<string>) {
+      hidden = ids;
+    },
+    setSlider(id: string, value: number) {
+      sliderValues[id] = value;
+    },
+    setTheme(theme: Theme) {
+      draw.setTheme(theme.css);
+    },
+    async devices(): Promise<{ id: string; label: string }[]> {
+      const found = await scope.navigator.mediaDevices.enumerateDevices();
+      return found.filter((device: any) => device.kind === "audiooutput").map((device: any) => ({ id: device.deviceId, label: device.label }));
+    },
+    async setDevice(id: string) {
+      if (!silent) await context.setSinkId(id);
+    },
+    setPolyphony(max: number, multiChannel: boolean) {
+      webaudio.setMaxPolyphony(max);
+      webaudio.setMultiChannelOrbits(multiChannel);
+    },
+    async close() {
+      drawer.stop();
+      repl.stop();
+      await context.close();
+    },
+  };
+}

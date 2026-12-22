@@ -1,0 +1,8 @@
+// @title rolling pin
+// The full-screen piano roll takes the place of the strudel.
+setcpm(33)
+
+note("c3 [eb3 g3] <bb3 c4> [g3 eb3]").add(note("<0 0 5 3>"))
+  .s("gm_vibraphone, triangle").release(.4).room(.4)
+  .superimpose(x => x.add(note(12)).late(1/16).gain(.4))
+  .pianoroll({ labels: 1, fold: 1 })

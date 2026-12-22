@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#1b1322" />
+    <title>turdel: a Strudel playground for the terminal</title>
+    <meta name="description" content="Live-code music in your terminal. The published Strudel packages, with the playing pattern drawn behind your code as a rolled-up strudel. Try it in the browser." />
+    <meta name="author" content="Dhruv Suthar" />
+    <link rel="author" href="https://dhrv.pw/" />
+    <link rel="canonical" href="https://turdel.dhrv.pw/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="turdel" />
+    <meta property="og:url" content="https://turdel.dhrv.pw/" />
+    <meta property="og:title" content="turdel: a Strudel playground for the terminal" />
+    <meta property="og:description" content="Live-code music in your terminal, with the playing pattern drawn behind your code as a rolled-up strudel." />
+    <meta property="og:image" content="https://turdel.dhrv.pw/og.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The word turdel beside a strudel rolled up from a piano roll." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="/fonts/berkeley-mono-regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "turdel",
+        "description": "A Strudel player and live-coding playground for the terminal.",
+        "url": "https://turdel.dhrv.pw/",
+        "image": "https://turdel.dhrv.pw/og.png",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Any with Node.js 24 or newer",
+        "softwareVersion": "0.1.0",
+        "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+        "isAccessibleForFree": true,
+        "author": { "@type": "Person", "name": "Dhruv Suthar", "url": "https://dhrv.pw/" }
+      }
+    </script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1><canvas id="logo" width="702" height="180" aria-hidden="true"></canvas><span class="sr-only">turdel</span></h1>
+        <p>
+          A <a href="https://strudel.cc">Strudel</a> player and live-coding playground for the terminal. The pattern
+          plays behind your code as a strudel cut open: one turn is one cycle, and every sound is a filling.
+        </p>
+      </header>
+
+      <section class="instrument" id="instrument" aria-label="Playground">
+        <div class="term" id="preview">
+          <canvas class="screen" aria-hidden="true"></canvas>
+          <div class="disc"></div>
+          <div class="page">
+            <div class="sheet">
+              <pre aria-hidden="true"><code><!--code--></code></pre>
+              <textarea aria-label="Pattern code" aria-describedby="notice" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+            </div>
+          </div>
+          <div class="status">
+            <span class="position">0.00</span><span class="tempo">26 cpm</span><span id="title">night bakery</span>
+          </div>
+        </div>
+        <div class="controls">
+          <button type="button" class="play" id="play" data-state="stopped">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path class="go" d="M2.5 1v10L11 6z" /><path class="halt" d="M2 2h8v8H2z" /></svg>
+            <span>Play</span>
+          </button>
+          <label><span>Pattern</span><select id="pattern"></select></label>
+          <label><span>Theme</span><select id="theme"></select></label>
+          <label><span>Backdrop</span><select id="backdrop"></select></label>
+          <div class="ends">
+            <button type="button" class="quiet" id="shuffle" title="Another theme and backdrop">Shuffle</button>
+            <button type="button" class="quiet" id="reset" disabled>Reset</button>
+          </div>
+        </div>
+        <div class="pads" id="pads" role="group" aria-label="Pads" tabindex="-1">
+          <button type="button"><b>c4</b><kbd>A</kbd></button>
+          <button type="button"><b>d4</b><kbd>S</kbd></button>
+          <button type="button"><b>eb4</b><kbd>D</kbd></button>
+          <button type="button"><b>f4</b><kbd>F</kbd></button>
+          <button type="button"><b>g4</b><kbd>G</kbd></button>
+          <button type="button"><b>ab4</b><kbd>H</kbd></button>
+          <button type="button"><b>bb4</b><kbd>J</kbd></button>
+          <button type="button"><b>c5</b><kbd>K</kbd></button>
+        </div>
+        <div class="controls">
+          <label><span>Pad sound</span><select id="voice">
+            <option>triangle</option><option>square</option><option>sawtooth</option><option>gm_epiano1</option><option>gm_kalimba</option><option>gm_marimba</option>
+          </select></label>
+          <div class="octave" role="group" aria-label="Octave">
+            <button type="button" class="quiet" id="lower" aria-label="Octave down"><kbd>Z</kbd></button>
+            <span aria-hidden="true">Octave</span>
+            <button type="button" class="quiet" id="higher" aria-label="Octave up"><kbd>X</kbd></button>
+          </div>
+          <button type="button" class="plain" id="loop" disabled>Loop what you played</button>
+        </div>
+        <p class="notice" id="notice" role="status">
+          Drag any number in the code, or turn the strudel like a record.
+          <span class="for-keys">Play the pads with <kbd>A</kbd> to <kbd>K</kbd>. If you type, <kbd>Ctrl</kbd> <kbd>Enter</kbd> plays it. No mouse? <kbd>←</kbd> <kbd>→</kbd> turn the strudel, <kbd>Alt</kbd> <kbd>+</kbd> or <kbd>-</kbd> changes the number at the caret.</span>
+          <span class="for-touch">Slide across the pads to play them.</span>
+        </p>
+        <div class="mixer">
+          <div class="tracks" id="tracks" role="group" aria-label="Tracks"></div>
+          <div class="sliders" id="sliders"></div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Install</h2>
+        <div class="code-block">
+          <pre id="install">npm install -g turdel
+turdel</pre>
+          <button type="button" class="quiet" id="copy">Copy</button>
+        </div>
+        <p>You need Node 24 or newer, and a terminal with true color.</p>
+      </section>
+
+      <section>
+        <h2>What you get</h2>
+        <dl class="facts">
+          <div>
+            <dt>The real Strudel</dt>
+            <dd>The published packages run unmodified in Node. Of the 524 examples in Strudel's reference, 504 play.</dd>
+          </div>
+          <div>
+            <dt>58 themes, 6 backdrops</dt>
+            <dd>All 41 themes from strudel.cc and 17 more. A theme of your own is a small JSON file.</dd>
+          </div>
+          <div>
+            <dt>Your editor, if you like</dt>
+            <dd>Open a file, save it somewhere else, and the music follows. Vim and Emacs keys are built in.</dd>
+          </div>
+          <div>
+            <dt>Ways out</dt>
+            <dd>Export a WAV, or print a strudel.cc link with the code inside.</dd>
+          </div>
+          <div>
+            <dt>Not in it</dt>
+            <dd>Hydra, Csound, gamepads and motion sensors.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section>
+        <h2>Keys</h2>
+        <dl class="keys">
+          <div><dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>Save and play</dd></div>
+          <div><dt><kbd>Ctrl</kbd> <kbd>T</kbd></dt><dd>Play or stop</dd></div>
+          <div><dt><kbd>Ctrl</kbd> <kbd>P</kbd></dt><dd>Every command</dd></div>
+          <div><dt><kbd>Ctrl</kbd> <kbd>O</kbd></dt><dd>Patterns</dd></div>
+          <div><dt><kbd>Ctrl</kbd> <kbd>B</kbd></dt><dd>Sounds</dd></div>
+          <div><dt><kbd>Ctrl</kbd> <kbd>G</kbd></dt><dd>Reference</dd></div>
+          <div><dt><kbd>F7</kbd></dt><dd>Themes</dd></div>
+          <div><dt><kbd>F10</kbd></dt><dd>Sliders</dd></div>
+          <div><dt><kbd>F12</kbd></dt><dd>Hide the code</dd></div>
+          <div><dt><kbd>Ctrl</kbd> <kbd>E</kbd></dt><dd>Export to WAV</dd></div>
+        </dl>
+      </section>
+
+      <footer>
+        <span>Made by <a href="https://dhrv.pw/" rel="author">Dhruv Suthar</a> · <a href="https://x.com/0xdhrv">@0xdhrv</a></span>
+        <nav aria-label="Project">
+          <span>v0.1.0</span>
+          <a href="https://github.com/0xdhrv/turdel">Source, AGPL-3.0</a>
+        </nav>
+      </footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

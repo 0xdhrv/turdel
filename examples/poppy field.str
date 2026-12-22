@@ -1,0 +1,12 @@
+// @title poppy field
+setcpm(15)
+
+$: n("<0 2 4 6>*4").off(1/8, add(n(7))).off(1/4, add(n(4)))
+  .scale("<d4:dorian g3:mixolydian>/4")
+  .s("sine").decay(.4).sustain(0).room(.8).size(6)
+  .pan(perlin)
+
+$: note("<d2 g1>/4").s("supersaw").lpf(sine.range(200, 900).slow(8))
+  .attack(1).release(2).gain(.45)
+
+$: s("white").struct("~ x ~ [x x]").decay(.03).hpf(6000).gain(.3)

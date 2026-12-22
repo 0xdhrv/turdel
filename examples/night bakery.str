@@ -1,0 +1,17 @@
+// @title night bakery
+// @by turdel
+setcpm(26)
+
+$: s("bd*4, [~ cp]*2, hh*8")
+  .bank("tr909").gain("1 .7 .4 .7".fast(2))
+  ._punchcard()
+
+$: note("<c2 a1 f1 g1>*8").s("sawtooth")
+  .lpf(slider(620, 100, 3000)).lpenv(2).decay(.2)
+
+$: chord("<Cm9 Am7 Fm9 G7>").voicing()
+  .s("gm_epiano1").room(.5).gain(.6)
+
+$: n("0 [2 4] <7 5> [~ 3]").scale("c5:minor")
+  .s("triangle").delay(.4).release(.3)
+  ._scope()

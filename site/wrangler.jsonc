@@ -1,0 +1,11 @@
+// Cloudflare Workers, static assets only (no Worker script): `npm run deploy`.
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "turdel",
+  "compatibility_date": "2026-12-01",
+  // Cloudflare creates the DNS record and certificate on deploy; dhrv.pw must be a zone on this account.
+  "routes": [{ "pattern": "turdel.dhrv.pw", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "./dist" },
+}
