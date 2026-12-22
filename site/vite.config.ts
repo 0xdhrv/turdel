@@ -7,6 +7,7 @@ import { tidy } from "./src/patterns.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const APP = here("../src/");
+const { version } = JSON.parse(readFileSync(here("../package.json"), "utf8"));
 
 /** What turdel's drawing code imports from Node, and what stands in for it in a browser. */
 const STUBS: Record<string, string> = {
@@ -32,7 +33,10 @@ function turdel(): Plugin {
     },
     transformIndexHtml: {
       order: "pre",
-      handler: (html) => html.replace("<!--code-->", () => toHtml(tidy(readFileSync(here("../examples/night bakery.str"), "utf8")))),
+      handler: (html) =>
+        html
+          .replaceAll("%VERSION%", version)
+          .replace("<!--code-->", () => toHtml(tidy(readFileSync(here("../examples/night bakery.str"), "utf8")))),
     },
   };
 }

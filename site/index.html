@@ -5,39 +5,70 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#1b1322" />
-    <title>turdel: a Strudel playground for the terminal</title>
-    <meta name="description" content="Live-code music in your terminal. The published Strudel packages, with the playing pattern drawn behind your code as a rolled-up strudel. Try it in the browser." />
+    <title>turdel: a Strudel live-coding playground for the terminal</title>
+    <meta name="description" content="Live-code music in your terminal with Strudel. The pattern plays behind your code as a rolled-up strudel. Free and open source. Try it in the browser." />
     <meta name="author" content="Dhruv Suthar" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
     <link rel="author" href="https://dhrv.pw/" />
     <link rel="canonical" href="https://turdel.dhrv.pw/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="turdel" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:url" content="https://turdel.dhrv.pw/" />
-    <meta property="og:title" content="turdel: a Strudel playground for the terminal" />
-    <meta property="og:description" content="Live-code music in your terminal, with the playing pattern drawn behind your code as a rolled-up strudel." />
+    <meta property="og:title" content="turdel: a Strudel live-coding playground for the terminal" />
+    <meta property="og:description" content="Live-code music in your terminal. The pattern plays behind your code as a rolled-up strudel." />
     <meta property="og:image" content="https://turdel.dhrv.pw/og.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="The word turdel beside a strudel rolled up from a piano roll." />
+    <meta property="og:image:alt" content="The word turdel and the line Live-code music in your terminal, beside a playing pattern drawn as a rolled-up strudel." />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:creator" content="@0xdhrv" />
+    <meta name="twitter:title" content="turdel: a Strudel live-coding playground for the terminal" />
+    <meta name="twitter:description" content="Live-code music in your terminal. The pattern plays behind your code as a rolled-up strudel." />
+    <meta name="twitter:image" content="https://turdel.dhrv.pw/og.png" />
+    <meta name="twitter:image:alt" content="The word turdel and the line Live-code music in your terminal, beside a playing pattern drawn as a rolled-up strudel." />
     <link rel="preload" href="/fonts/berkeley-mono-regular.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/favicon.png" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        "name": "turdel",
-        "description": "A Strudel player and live-coding playground for the terminal.",
-        "url": "https://turdel.dhrv.pw/",
-        "image": "https://turdel.dhrv.pw/og.png",
-        "applicationCategory": "MultimediaApplication",
-        "operatingSystem": "Any with Node.js 24 or newer",
-        "softwareVersion": "0.1.0",
-        "license": "https://www.gnu.org/licenses/agpl-3.0.html",
-        "isAccessibleForFree": true,
-        "author": { "@type": "Person", "name": "Dhruv Suthar", "url": "https://dhrv.pw/" }
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://turdel.dhrv.pw/#site",
+            "name": "turdel",
+            "url": "https://turdel.dhrv.pw/",
+            "inLanguage": "en",
+            "publisher": { "@id": "https://dhrv.pw/#person" }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://turdel.dhrv.pw/#app",
+            "name": "turdel",
+            "description": "A Strudel player and live-coding playground for the terminal.",
+            "url": "https://turdel.dhrv.pw/",
+            "image": "https://turdel.dhrv.pw/og.png",
+            "applicationCategory": "MultimediaApplication",
+            "operatingSystem": "macOS, Linux, Windows",
+            "softwareRequirements": "Node.js 24 or newer",
+            "softwareVersion": "%VERSION%",
+            "downloadUrl": "https://www.npmjs.com/package/turdel-sounds",
+            "sameAs": ["https://github.com/0xdhrv/turdel", "https://www.npmjs.com/package/turdel-sounds"],
+            "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "author": { "@id": "https://dhrv.pw/#person" }
+          },
+          {
+            "@type": "Person",
+            "@id": "https://dhrv.pw/#person",
+            "name": "Dhruv Suthar",
+            "url": "https://dhrv.pw/",
+            "sameAs": ["https://github.com/0xdhrv", "https://x.com/0xdhrv"]
+          }
+        ]
       }
     </script>
   </head>
@@ -165,7 +196,8 @@ turdel</pre>
       <footer>
         <span>Made by <a href="https://dhrv.pw/" rel="author">Dhruv Suthar</a> · <a href="https://x.com/0xdhrv">@0xdhrv</a></span>
         <nav aria-label="Project">
-          <span>v0.1.0</span>
+          <a href="https://www.npmjs.com/package/turdel-sounds">npm, v%VERSION%</a>
+          <a href="https://github.com/0xdhrv/turdel/blob/main/docs/guide.md">Guide</a>
           <a href="https://github.com/0xdhrv/turdel">Source, AGPL-3.0</a>
         </nav>
       </footer>
