@@ -2,6 +2,8 @@
 
 Everything turdel does. For what it is and how to install it, see the [README](../README.md).
 
+![The playground: code on the left, the playing pattern as a rolled-up strudel behind it](playground.png)
+
 ## Keys
 
 | Key | |

@@ -1,6 +1,6 @@
 <div align="center">
   <br />
-    <img src="./docs/playground.png" alt="The playground: code on the left, the playing pattern as a rolled-up strudel behind it" width="672" />
+    <img src="./docs/loop.svg" alt="turdel in a terminal: its logo rolls up, then a pattern is written line by line, and every line that plays adds a filling to the strudel behind the code" width="672" />
   <h1>turdel</h1>
   <p>A Strudel player and live-coding playground for the terminal.</p>
   <p>
@@ -104,6 +104,8 @@ draw a screen to a PNG without a terminal, run `node scripts/shot.ts shot.png "a
 | `examples/` | The patterns that come with it.                                        |
 | `test/`     | Tests, which need neither a terminal nor a sound card.                 |
 | `site/`     | The website, static files on Cloudflare. It draws with `src/`.         |
+
+`npm run loop` in `site` records the animation at the top of this page again, from the app itself.
 
 For the website, run `npm install` here first and then in `site`, where `npm run dev` serves it. It is
 set in Berkeley Mono, a paid font that is not in the repository; without it you see JetBrains Mono.
