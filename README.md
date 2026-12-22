@@ -37,7 +37,9 @@ Try it in the browser at [turdel.dhrv.pw](https://turdel.dhrv.pw).
 
 ## Install
 
-You need Node 24 or newer, and a terminal with true color.
+You need Node 24 or newer, and a terminal with true color. On Linux the sound also needs ALSA and
+PipeWire, which most desktops have; on Ubuntu 24.04 they are `libasound2t64` and
+`libpipewire-0.3-0t64`.
 
 ```bash
 npm install -g turdel-sounds

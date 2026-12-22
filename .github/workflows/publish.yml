@@ -32,9 +32,9 @@ jobs:
             exit 1
           fi
 
-      # node-web-audio-api links to ALSA, even when it plays into nothing.
-      - name: Install the audio library
-        run: sudo apt-get update && sudo apt-get install -y libasound2t64
+      # node-web-audio-api links to these, even when it plays into nothing.
+      - name: Install the audio libraries
+        run: sudo apt-get update && sudo apt-get install -y libasound2t64 libpipewire-0.3-0t64
 
       - name: Install dependencies
         run: npm ci
