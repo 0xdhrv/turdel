@@ -41,7 +41,9 @@ function start(code: string, page = {}) {
 }
 const long = Array.from({ length: 200 }, (_, line) => `// line ${line + 1}`).join("\n");
 
-test("scrolls one row after another, never back, and arrives", () => {
+test("scrolls one row after another, never back, and arrives", (t) => {
+  // Turns of the wheel count for more the further apart they are, which a slow machine would decide.
+  t.mock.method(performance, "now", () => 0);
   const { frames, wheel, firstLine, app } = start(long);
   wheel(65);
   const seen = [firstLine()];
