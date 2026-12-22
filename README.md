@@ -6,12 +6,12 @@
   <p>
     <a href="https://turdel.dhrv.pw">Website</a>
     ·
-    <a href="https://www.npmjs.com/package/turdel">npm</a>
+    <a href="https://www.npmjs.com/package/turdel-sounds">npm</a>
     ·
     <a href="https://github.com/0xdhrv/turdel/blob/main/docs/guide.md">Guide</a>
   </p>
   <p>
-    <a href="https://www.npmjs.com/package/turdel"><img src="https://shieldcn.dev/npm/v/turdel.svg?variant=secondary" alt="npm version" /></a>
+    <a href="https://www.npmjs.com/package/turdel-sounds"><img src="https://shieldcn.dev/npm/v/turdel-sounds.svg?variant=secondary" alt="npm version" /></a>
     <a href="https://github.com/0xdhrv/turdel/stargazers"><img src="https://shieldcn.dev/github/stars/0xdhrv/turdel.svg?variant=secondary" alt="GitHub stars" /></a>
     <a href="https://github.com/0xdhrv/turdel/blob/main/LICENSE"><img src="https://shieldcn.dev/github/license/0xdhrv/turdel.svg?variant=secondary" alt="License: AGPL-3.0" /></a>
     <a href="https://buymeacoffee.com/0xdhrv"><img alt="Buy Me a Coffee" src="https://shieldcn.dev/badge/buymecoffee-FFDD04.svg?size=default&amp;theme=neutral&amp;logo=buymeacoffee" /></a>
@@ -40,7 +40,7 @@ Try it in the browser at [turdel.dhrv.pw](https://turdel.dhrv.pw).
 You need Node 24 or newer, and a terminal with true color.
 
 ```bash
-npm install -g turdel
+npm install -g turdel-sounds
 ```
 
 ```bash
@@ -50,7 +50,7 @@ turdel
 Or run it once without installing:
 
 ```bash
-npx turdel
+npx turdel-sounds
 ```
 
 ## Keys

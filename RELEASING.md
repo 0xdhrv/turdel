@@ -6,7 +6,7 @@ Release the package first: the website tells people to install it from npm.
 ## Before the first release
 
 - Make the repository public. The website links to it, and npm shows the README's picture from it.
-- Check that the name `turdel` is still free on npm.
+- The package is `turdel-sounds`, because npm finds `turdel` too similar to `tunnel`. The command is still `turdel`.
 
 ## The npm package
 
