@@ -8,6 +8,7 @@ import { clearLog, entries } from "./log.ts";
 import { type SavedPattern, freeName, listExamples, listPatterns, metadata, renamePattern, savePattern, trashPattern } from "./patterns.ts";
 import { type Entry, reference } from "./reference.ts";
 import type { ExportJob } from "./render.ts";
+import { stationName, stations } from "./radio.ts";
 import { createScroll } from "./scroll.ts";
 import { type Settings, backdrops, changeSetting, pixelStyles, settings } from "./settings.ts";
 import { type Rgb, type Theme, loadTheme, mix, themeLabel, themeNames } from "./theme.ts";
@@ -417,6 +418,7 @@ function settingsPanel(): Panel {
     { section: "Editor", key: "tooltips", label: "Explain on hover", options: onOff },
     { section: "Editor", key: "patternHighlighting", label: "Light up events", options: onOff },
     { section: "Editor", key: "flash", label: "Flash on evaluate", options: onOff },
+    { section: "Radio", key: "station", label: "Plays", options: stations.map((value) => ({ value, label: stationName(value) })) },
     { section: "Audio", key: "audioDevice", label: "Output", options: devices },
     { section: "Audio", key: "maxPolyphony", label: "Voices at once", options: plainOptions(16, 32, 64, 128, 256, 512) },
     { section: "Audio", key: "multiChannelOrbits", label: "Orbits to own channels", options: onOff },

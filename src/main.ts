@@ -13,6 +13,7 @@ const usage = `Strudel in your terminal.
 Usage
   turdel [pattern]            open the playground
   turdel play <pattern>       play without the playground, until Ctrl+C
+  turdel radio [station]      play and draw one new song after another, until Ctrl+C
   turdel render <pattern>     export to a WAV file
   turdel link <pattern>       print a strudel.cc link with the code inside
   turdel list                 list saved patterns and examples
@@ -21,11 +22,13 @@ Usage
   turdel osc                  run the bridge that .osc() needs for SuperDirt
 
 A pattern is a file, the name of a saved pattern or example, a strudel.cc link,
-or - to read the code from standard input.
+or - to read the code from standard input. A station is all, jazz, bossa, lofi,
+house, disco, dub, synthwave, ambient, or patterns: the examples and your own.
 
 Options
   -s, --samples <folder>      add a folder of sounds; repeat for more
       --silent                play without a sound card
+      --plain                 radio: only name the songs, without the picture
   -o, --out <file>            render: where to write (default: <pattern>.wav)
       --from <cycle>          render: first cycle (default: 0)
       --to <cycle>            render: cycle to stop before (default: 8)
@@ -43,6 +46,7 @@ function options() {
       options: {
         samples: { type: "string", short: "s", multiple: true, default: [] },
         silent: { type: "boolean", default: false },
+        plain: { type: "boolean", default: false },
         out: { type: "string", short: "o" },
         from: { type: "string", default: "0" },
         to: { type: "string", default: "8" },
@@ -82,7 +86,7 @@ function whole(value: string, name: string): number {
   return number;
 }
 
-async function playground(page: Page, folders: string[], silent: boolean): Promise<void> {
+async function playground(page: Page, folders: string[], silent: boolean, tuned?: import("./radio.ts").Station): Promise<void> {
   if (!process.stdout.isTTY || !process.stdin.isTTY) throw new Complaint("The playground needs a terminal. Try `turdel play` or `turdel render`.");
   const restore = captureConsole();
   const [{ createEngine }, { createApp }, { colorDepthOf, runApp }] = await Promise.all([import("./engine.ts"), import("./app.ts"), import("tui")]);
@@ -104,7 +108,7 @@ async function playground(page: Page, folders: string[], silent: boolean): Promi
     return true;
   }) as typeof stdout.write;
 
-  const app = createApp({ engine, page, folders, quit: () => running.stop(), wake: (soon) => pace.wake(soon), output: screen, fewShades: keepsColors(process.env), splash: settings.splash });
+  const app = createApp({ engine, page, folders, quit: () => running.stop(), wake: (soon) => pace.wake(soon), output: screen, fewShades: keepsColors(process.env), splash: settings.splash, tuned });
   const running = runApp({ view: app.view, keys: app.keys, mouse: true, output: screen.output, onFocusChange: (focused) => focused && screen.repaint() });
   screen.attach({ frame: running.frame, shift: app.shift, busy: app.moving });
   const pace = createPace(running.redraw, () => app.rest);
@@ -130,6 +134,38 @@ async function play(page: Page, folders: string[], silent: boolean): Promise<voi
   say(`Playing ${page.name}. Ctrl+C stops.`);
   // The scheduler lives in timers that do not hold the process open by themselves.
   setInterval(() => {}, 1 << 30);
+  process.once("SIGINT", () => process.exit(0));
+}
+
+async function radio(wanted: string | undefined, folders: string[], silent: boolean, plain: boolean): Promise<void> {
+  const { asStation, createProgram, createRadio, stationName, stations } = await import("./radio.ts");
+  const station = asStation(wanted ?? settings.station) ?? (wanted ? undefined : "all");
+  if (!station) throw new Complaint(`There is no station called ${wanted}. There are ${stations.join(", ")}.`);
+  // The picture is for eyes: a pipe or a service gets the names alone.
+  if (!plain && process.stdout.isTTY && process.stdin.isTTY) return playground({ name: "radio", code: "", kind: "song" }, folders, silent, station);
+  const say = (text: string) => process.stderr.write(`${text}\n`);
+  onLog(({ message, kind }) => kind !== "log" && say(message));
+  captureConsole();
+  const { createEngine } = await import("./engine.ts");
+  const engine = await createEngine({ folders, silent, maxPolyphony: settings.maxPolyphony, audioDevice: settings.audioDevice });
+  say("Loading sounds");
+  await engine.ready;
+  const program = createProgram(() => [...listExamples(), ...listPatterns()]);
+  const player = createRadio<import("./radio.ts").Program>({
+    next: (after) => program(station, after),
+    prepare: async (track) => !track.needs || engine.prepare(track.needs),
+    position: () => engine.position,
+    cps: () => engine.fade?.cps ?? engine.cps,
+    async play(track, fadeCycles) {
+      const good = await engine.evaluate(track.code, true, fadeCycles);
+      if (good) say(track.style ? `Playing ${track.name}, ${stationName(track.style)}` : `Playing ${track.name}`);
+      return good;
+    },
+  });
+  if (!(await player.start())) throw new Complaint(station === "patterns" ? "The radio found nothing it could play" : "The radio could not load its sounds. Is there a network?");
+  say("Ctrl+C stops.");
+  // This also holds the process open, as the scheduler's own timers do not.
+  setInterval(() => void player.tick(), 200);
   process.once("SIGINT", () => process.exit(0));
 }
 
@@ -201,6 +237,8 @@ async function main(): Promise<void> {
   switch (command) {
     case "play":
       return play(find(needed("a pattern")), values.samples, values.silent);
+    case "radio":
+      return radio(argument, values.samples, values.silent, values.plain);
     case "render":
       return render(find(needed("a pattern")), values);
     case "link":

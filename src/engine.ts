@@ -6,7 +6,9 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Scale } from "@tonaljs/tonal";
+import type { Need } from "./composer.ts";
 import { log } from "./log.ts";
+import { insertMaster, wantsMaster } from "./master.ts";
 import { installFetchCache } from "./net.ts";
 import { type CanvasElement, ListElement, backdrop, createCanvasElement, openAudio, registerElement, removeElement } from "./shim.ts";
 import type { Theme } from "./theme.ts";
@@ -83,6 +85,9 @@ export const WIDGETS = ["_pianoroll", "_punchcard", "_spiral", "_scope", "_pitch
 /** How much of the pattern around now is kept for drawing, in cycles, as on strudel.cc. */
 const DRAW_TIME: [number, number] = [-2, 2];
 
+/** Where @strudel/soundfonts gets its fonts from. */
+const SOUNDFONTS = "https://felixroos.github.io/webaudiofontdata/sound";
+
 export type Engine = Awaited<ReturnType<typeof createEngine>>;
 
 export async function createEngine(options: EngineOptions = {}) {
@@ -130,14 +135,26 @@ export async function createEngine(options: EngineOptions = {}) {
   const analyser = context.createAnalyser();
   analyser.fftSize = 2048;
   analyser.smoothingTimeConstant = 0.7;
+  /** What is heard in the end, which is also what is drawn. */
+  const heard = context.createGain();
+  heard.connect(analyser);
   let tapped: any;
-  /** Listens to the master output, again after Strudel has rebuilt it. */
-  function tap() {
-    const output = webaudio.getSuperdoughAudioController().output.destinationGain;
-    if (output && output !== tapped) {
-      output.connect(analyser);
-      tapped = output;
+  let mastered = false;
+  let setMaster: ReturnType<typeof insertMaster> | undefined;
+  /** Takes Strudel's output through the mastering, again after Strudel has rebuilt it. */
+  function tap(seconds = 0) {
+    const mix = webaudio.getSuperdoughAudioController().output.destinationGain;
+    if (mix && mix !== tapped) {
+      heard.channelCount = context.destination.channelCount;
+      heard.channelCountMode = "explicit";
+      heard.channelInterpretation = context.destination.channelCount > 2 ? "discrete" : "speakers";
+      mix.disconnect();
+      if (!tapped) heard.connect(context.destination);
+      setMaster = insertMaster(context, mix, heard);
+      tapped = mix;
+      seconds = 0;
     }
+    setMaster?.(mastered, seconds);
   }
 
   // --- sliders ---------------------------------------------------------------
@@ -264,12 +281,117 @@ export async function createEngine(options: EngineOptions = {}) {
     for (const painter of painters) painter(canvas, time, haps, DRAW_TIME);
   }, DRAW_TIME);
 
+  // --- crossfade -------------------------------------------------------------
+
+  /** Asked for by `evaluate`: the next pattern comes in over this many cycles, from the tempo that was. */
+  let fading: { cycles: number; cps: number; resets: boolean } | undefined;
+  let settling: ReturnType<typeof setInterval> | undefined;
+  /** What plays once no fade is under way. */
+  let plain: any;
+  /** What the scheduler has, fades and all. */
+  let mixed: any;
+  /** The fade now under way, in cycles. */
+  let fade: { from: number; to: number; cps: number } | undefined;
+  /** The cycle a faded-in pattern counts from, so that it begins at its beginning. */
+  let origin = 0;
+  /**
+   * Reverb, delay and ducking belong to an orbit. Two patterns on the same one
+   * would keep rebuilding each other's reverb and duck to each other's kick,
+   * so each comes in on a deck of its own. The third is for a change during a
+   * change. Sixteen is a multiple of what sound cards have, so with orbits on
+   * separate channels everyone stays on their own.
+   */
+  let deck = 0;
+  const DECKS = 3;
+  const ORBITS = 16;
+
+  const withValues = (pattern: any, change: (value: any, hap: Hap) => any) =>
+    pattern.withHap((hap: Hap) => (typeof hap.value === "object" && hap.value !== null ? hap.withValue((value: any) => change(value, hap)) : hap));
+
+  function place(pattern: any): any {
+    const moved = origin ? pattern.late(origin) : pattern;
+    if (!deck) return moved;
+    const offset = deck * ORBITS;
+    const shift = (orbit: unknown): unknown => (Array.isArray(orbit) ? orbit.map(shift) : Number(orbit) + offset);
+    return withValues(moved, ({ orbit = 1, ...value }) => ({ ...value, orbit: shift(orbit), ...(value.duckorbit != null && { duckorbit: shift(value.duckorbit) }) }));
+  }
+
+  /**
+   * Makes each event as loud as `level` says for its middle, so that a long one
+   * at the very start is heard. Its echo keeps the tempo the pattern has by
+   * itself: following the glide would bend the pitch of what is echoing.
+   */
+  function leveled(pattern: any, cps: number, level: (cycle: number) => number, foreign = false) {
+    const middle = (hap: Hap): number => {
+      const { begin, end } = hap.whole ?? hap.part;
+      return (Number(begin) + Number(end)) / 2;
+    };
+    const quieter = withValues(
+      pattern.filterHaps((hap: Hap) => level(middle(hap)) > 0),
+      (value, hap) => ({
+        ...value,
+        postgain: (value.postgain ?? 1) * level(middle(hap)),
+        ...(value.delay && value.delaytime === undefined && { delaytime: (value.delaysync ?? 3 / 16) / cps }),
+      }),
+    );
+    // Its code is no longer on the page, so it has no words there to light up.
+    return foreign ? quieter.withHap((hap: Hap) => hap.setContext({ ...hap.context, locations: [] })) : quieter;
+  }
+
+  /**
+   * Plays the old pattern and the next one together for a while, like two
+   * records: from the next whole cycle, one gets quieter as the other gets
+   * louder, at equal power, and the tempo glides from one to the other.
+   */
+  function crossfade(pattern: any): any {
+    const asked = fading;
+    fading = undefined;
+    clearInterval(settling);
+    const { scheduler } = repl;
+    const old = fade ? mixed : plain;
+    fade = undefined;
+    if (!asked || !old || !scheduler.started) {
+      if (!scheduler.started) origin = deck = 0;
+      return (mixed = plain = place(pattern));
+    }
+    const target = asked.resets ? 0.5 : scheduler.cps;
+    scheduler.setCps(asked.cps);
+    const from = Math.ceil(scheduler.now());
+    const to = from + asked.cycles;
+    origin = from;
+    deck = (deck + 1) % DECKS;
+    const next = place(pattern);
+    plain = next;
+    fade = { from, to, cps: target };
+    const progress = (cycle: number) => Math.max(0, Math.min(1, (cycle - from) / asked.cycles));
+    const finish = () => {
+      clearInterval(settling);
+      fade = undefined;
+      if (plain !== next) return;
+      scheduler.setCps(target);
+      void scheduler.setPattern(next);
+      state.pattern = mixed = next;
+    };
+    settling = setInterval(() => {
+      const now = scheduler.now();
+      if (!scheduler.started || now >= to) return finish();
+      // By ratio, as a pitch fader does: the same share of the way sounds like the same step.
+      scheduler.setCps(asked.cps * (target / asked.cps) ** progress(now));
+    }, 40);
+    settling.unref?.();
+    return (mixed = core.stack(
+      leveled(old, asked.cps, (cycle) => (cycle < to ? Math.cos((progress(cycle) * Math.PI) / 2) : 0), true),
+      leveled(next, target, (cycle) => (cycle < from ? 0 : Math.sin((progress(cycle) * Math.PI) / 2))),
+    ));
+  }
+
   let widgetIds: string[] = [];
   const repl = core.repl({
     // webaudioRepl() would close the very context it is given, so wire the parts by hand.
     getTime: () => context.currentTime,
     onSchedule: webaudio.webaudioOutput,
     transpiler: transpiler.transpiler,
+    editPattern: crossfade,
     beforeEval: () => {
       draw.cleanupDraw(true);
       backdrop().draws = 0;
@@ -292,11 +414,15 @@ export async function createEngine(options: EngineOptions = {}) {
     },
   });
 
-  async function evaluate(code: string, autostart = true): Promise<boolean> {
+  /** With `fadeCycles`, what plays now is not cut off: the two are crossfaded over that many cycles. */
+  async function evaluate(code: string, autostart = true, fadeCycles = 0): Promise<boolean> {
     state.pending = true;
     state.error = undefined;
+    // A pattern that sets no tempo was written for Strudel's own, not for the one the last pattern left behind.
+    fading = fadeCycles > 0 && state.playing ? { cycles: fadeCycles, cps: repl.scheduler.cps, resets: !/\bset[cC]p[sm]\s*\(/.test(code) } : undefined;
     // Strudel refuses empty code; an empty page is simply silence.
     const pattern = await repl.evaluate(code.trim() ? code : "silence", autostart);
+    fading = undefined;
     state.pending = false;
     if (!pattern) return false;
     const { miniLocations, widgets: specs, sliders } = repl.state;
@@ -311,7 +437,8 @@ export async function createEngine(options: EngineOptions = {}) {
     widgetIds = state.evaluation.widgets.map((widget) => widget.id);
     state.revision++;
     if (state.playing) drawer.invalidate(repl.scheduler);
-    tap();
+    mastered = wantsMaster(code);
+    tap(fade ? fadeCycles / fade.cps : 0);
     return true;
   }
 
@@ -406,6 +533,39 @@ export async function createEngine(options: EngineOptions = {}) {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /**
+   * Loads sounds before they are played, so that nothing comes in late or not
+   * at all. False when one cannot be had. They are fetched here first: Strudel
+   * remembers a failed download for good.
+   */
+  async function prepare(needs: Need[]): Promise<boolean> {
+    const load = async ({ s, n = 0, low = 60, high = low }: Need): Promise<void> => {
+      const data = webaudio.soundMap.get()[s.toLowerCase()]?.data;
+      if (!data) throw new Error(`There is no sound called ${s}`);
+      for (let note = low; note <= high; note++) {
+        if (data.type === "soundfont") {
+          const font = data.fonts[n % data.fonts.length];
+          if (note === low) await fetch(`${SOUNDFONTS}/${font}.js`);
+          await soundfonts.getFontBufferSource(font, { note }, context);
+        } else if (data.samples) {
+          const value = Array.isArray(data.samples) ? { s, n } : { s, n, note };
+          await fetch(webaudio.getSampleInfo(value, data.samples).url.replace("#", "%23"));
+          await webaudio.getSampleBuffer(value, data.samples);
+          if (Array.isArray(data.samples)) return;
+        } else return;
+      }
+    };
+    try {
+      await ready;
+      const patience = new Promise((_, giveUp) => setTimeout(() => giveUp(new Error("this takes too long")), 60_000).unref());
+      await Promise.race([Promise.all(needs.map(load)), patience]);
+      return true;
+    } catch (error) {
+      log(`[sounds] could not be loaded: ${(error as Error).message}`, "warning");
+      return false;
+    }
+  }
+
   async function preview(sound: Sound, n = 0): Promise<void> {
     const value: Record<string, unknown> = { s: sound.name, n, clip: 1, release: 0.4, duration: 0.5 };
     if (sound.group === "synths" || sound.group === "soundfonts") value.note = 48;
@@ -458,6 +618,15 @@ export async function createEngine(options: EngineOptions = {}) {
     get cps(): number {
       return repl.scheduler.cps;
     },
+    /** The crossfade under way, in cycles, if there is one. */
+    get fade() {
+      return fade;
+    },
+    /** Where the pattern that was faded in last is, in cycles of its own. Below 0 it has yet to begin. */
+    get position(): number {
+      return repl.scheduler.now() - origin;
+    },
+    prepare,
     /** Which inline visuals nobody can see right now. */
     hide(ids: Set<string>) {
       hidden = ids;
@@ -480,6 +649,7 @@ export async function createEngine(options: EngineOptions = {}) {
       webaudio.setMultiChannelOrbits(multiChannel);
     },
     async close() {
+      clearInterval(settling);
       drawer.stop();
       repl.stop();
       await context.close();

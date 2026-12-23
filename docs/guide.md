@@ -22,6 +22,8 @@ Everything turdel does. For what it is and how to install it, see the [README](.
 | Alt+T | tracks: mute and solo |
 | Alt+G | go to a part of the code |
 | Alt+V | versions: go back to one you played |
+| Alt+R | radio: play on by itself |
+| Alt+J | radio: next song |
 | F12 | hide the code, leave the picture |
 | Alt+= / Alt+- | nudge the number or slider under the cursor |
 | Ctrl+Space | suggestions |
@@ -36,7 +38,7 @@ Everything turdel does. For what it is and how to install it, see the [README](.
 
 Many terminals cannot send Ctrl+Enter or Ctrl+. at all. Ctrl+S, Ctrl+T and Ctrl+C work in all of them. On a Mac, most Alt keys need the terminal's Option-as-Meta setting. With Emacs keys, Ctrl+T swaps letters, so stop with Ctrl+C.
 
-On a Mac with a US keyboard, Alt+T, Alt+G, Alt+V and Alt+. also work without that setting. Everything here is in Ctrl+P, too.
+On a Mac with a US keyboard, Alt+T, Alt+G, Alt+V, Alt+R, Alt+J and Alt+. also work without that setting. Everything here is in Ctrl+P, too.
 
 Sliders in the code can be dragged with the mouse, and so can the scrollbar at the left edge. Vim and Emacs keys are in the settings. In Vim, `:w` plays and `:q` stops, as on strudel.cc.
 
@@ -51,6 +53,26 @@ Sliders in the code can be dragged with the mouse, and so can the scrollbar at t
 **Versions (Alt+V)** keeps the last 200 versions you played of every pattern, in `~/.config/turdel/versions`. Going back to one can be undone.
 
 **Tap the tempo**, in Ctrl+P: tap Space to the beat, and Enter writes `setcpm()`.
+
+## Radio
+
+**Alt+R** is for leaving it on. The radio writes songs, each a new one: a key and a tempo, chords for a theme and a bridge, a tune made from a few motifs, a band to play them, and an arrangement from intro to outro. They last two to four minutes. Alt+R again turns it off and leaves the song that plays; so does changing its code. Stopping the music stops the radio.
+
+**Stations** are in Ctrl+P and in the settings:
+
+| Station | |
+| --- | --- |
+| Everything | goes round all the styles, in tempos and keys that go together |
+| Jazz, Bossa nova, Lo-fi, Deep house, Disco, Dub, Synthwave, Ambient | one style |
+| Your patterns | the examples and your own patterns, each once before any comes again, for about two minutes each |
+
+**Alt+J** goes on to the next song without waiting for the end. **Keep this song**, in Ctrl+P, saves the one that plays as a pattern of yours; one that you change is saved like any other. The rest are gone once they are over.
+
+The next song is written and its sounds are loaded while the current one still plays. In the last bars the two play together while one gets quieter and the other louder, and the tempo glides from one to the other. Without a network only songs whose sounds have been loaded once can be played. If there is none, the current one goes round again.
+
+The songs are mastered: made clearer, wider and as loud as streamed music, without clipping. The line `// @mastered` in the code asks for it, live and in exports. Delete it to hear the plain mix, or add it to a pattern of your own. strudel.cc does not know it, so a song is quieter there.
+
+`turdel radio` begins with the radio on and only the picture, with the name of the song below it. `n` goes on to the next song, `k` keeps this one, F8 changes the picture, any other key shows the code, F12 hides it again, and Ctrl+C quits. `turdel radio lofi` picks a station for this once: `all`, `jazz`, `bossa`, `lofi`, `house`, `disco`, `dub`, `synthwave`, `ambient` or `patterns`. With `--plain`, or without a terminal, it only names the songs.
 
 ## Looks
 
