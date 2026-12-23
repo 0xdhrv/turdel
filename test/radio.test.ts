@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FADE, PHRASE, createBag, createRadio } from "../src/radio.ts";
+import type { Song } from "../src/composer.ts";
+import { createChance } from "../src/theory.ts";
+import { FADE, type Track, asStation, createBag, createProgram, createRadio, stationName, stations } from "../src/radio.ts";
 
 const tracks = ["a", "b", "c", "d", "e"].map((name) => ({ name, code: name }));
 
@@ -22,56 +24,116 @@ test("deals every track once before any comes again, and never the one that play
   assert.equal(createBag(() => [tracks[0]])("a"), undefined);
 });
 
-function station(broken: string[] = []) {
+test("everything goes round the styles and keeps the tempo near", () => {
+  const next = createProgram(() => [], createChance(1).next);
+  const songs: Song[] = [];
+  for (let turn = 0; turn < 200; turn++) songs.push(next("all", songs.at(-1)) as Song);
+  songs.forEach((song, at) => {
+    const before = songs.slice(Math.max(0, at - 2), at);
+    assert.ok(!before.some((each) => each.style === song.style), `${song.style} came back too soon`);
+    if (at) assert.ok(Math.max(song.bpm / songs[at - 1].bpm, songs[at - 1].bpm / song.bpm) < 1.8);
+  });
+  assert.equal(new Set(songs.map((song) => song.code)).size, songs.length, "no song comes twice");
+  assert.equal(new Set(songs.map((song) => song.style)).size, stations.length - 2, "every style has its turn");
+});
+
+test("a station plays only what it says", () => {
+  const next = createProgram(() => tracks);
+  for (const station of stations.slice(1, -1)) assert.equal(next(station)?.style, station);
+  assert.ok(tracks.includes(next("patterns") as Track));
+  assert.equal(asStation("lofi"), "lofi");
+  assert.equal(asStation("polka"), undefined);
+  for (const station of stations) assert.ok(stationName(station));
+});
+
+const names = tracks.map((track) => track.name);
+
+function station({ broken = [], missing = [], order = names }: { broken?: string[]; missing?: string[]; order?: string[] } = {}) {
   const played: { name: string; fade: number }[] = [];
-  const clock = { ms: 0, cycle: 0 };
-  const radio = createRadio({
-    tracks: () => tracks,
-    cycle: () => clock.cycle,
-    now: () => clock.ms,
-    stay: 1000,
+  const asked: string[] = [];
+  const at = { cycle: 0 };
+  let turn = 0;
+  const radio = createRadio<Track>({
+    next: () => {
+      const name = order[turn++ % order.length];
+      return { name, code: name, cycles: 40, fade: name === "b" ? 8 : undefined };
+    },
+    async prepare(track) {
+      asked.push(track.name);
+      return !missing.includes(track.name);
+    },
+    position: () => at.cycle,
+    cps: () => 0.5,
     async play(track, fade) {
       if (broken.includes(track.name)) return false;
       played.push({ name: track.name, fade });
+      at.cycle = 0;
       return true;
     },
   });
-  return { radio, played, clock };
+  return { radio, played, asked, at };
 }
+const list = (played: { name: string }[]) => played.map((each) => each.name).join("");
 
-test("changes the track only after its time, and only into a new phrase", async () => {
-  const { radio, played, clock } = station();
-  assert.equal(await radio.start("a"), true);
-  assert.equal(played.length, 1);
-  assert.notEqual(played[0].name, "a");
-  assert.equal(played[0].fade, FADE);
+test("a song gives way in its last bars, to one that was loaded long before", async () => {
+  const { radio, played, asked, at } = station();
+  assert.equal(await radio.start({ name: "mine", code: "", fade: 2 }), true);
+  assert.deepEqual(played, [{ name: "a", fade: 2 }]);
+  await new Promise(setImmediate);
+  assert.deepEqual(asked, ["a", "b"], "the next one is loaded while this one begins");
 
-  clock.cycle = PHRASE - 0.5;
+  at.cycle = 40 - FADE - 1;
   await radio.tick();
-  assert.equal(played.length, 1, "too early");
-  clock.ms = 1000;
-  clock.cycle = PHRASE + 1.5;
+  assert.equal(list(played), "a", "too early");
+  at.cycle += 0.1;
   await radio.tick();
-  assert.equal(played.length, 1, "in the middle of a phrase");
-  clock.cycle = 2 * PHRASE - 0.5;
+  assert.deepEqual(played.at(-1), { name: "b", fade: FADE }, "asked for in the bar before, as a fade begins with a bar");
+  at.cycle = 40 - 8 - 0.9;
   await radio.tick();
-  assert.equal(played.length, 2);
-  assert.notEqual(played[1].name, played[0].name);
-  await radio.tick();
-  assert.equal(played.length, 2, "the new one has its time too");
+  assert.deepEqual(played.at(-1), { name: "c", fade: 8 }, "a song says itself how long its end is");
 
   radio.stop();
-  clock.ms = 5000;
+  at.cycle = 1000;
   await radio.tick();
-  assert.equal(played.length, 2, "off is off");
+  assert.equal(await radio.skip(), false);
+  assert.equal(list(played), "abc", "off is off");
 });
 
-test("passes over tracks that cannot be played, and gives up when none can", async () => {
-  const some = station(["b", "c", "d"]);
-  assert.equal(await some.radio.start("a"), true);
-  assert.deepEqual(some.played.map((each) => each.name), ["e"]);
+test("goes on to the next song when asked, and to another station at once", async () => {
+  const { radio, played, asked } = station();
+  await radio.start();
+  assert.equal(await radio.skip(), true);
+  assert.equal(list(played), "ab");
+  radio.reconsider();
+  await radio.skip();
+  assert.equal(list(played), "abd", "what had been chosen for the old station is not played");
+  assert.ok(asked.includes("c"));
+});
 
-  const none = station(["a", "b", "c", "d", "e"]);
+test("passes over songs that cannot be loaded or played, and gives up when none can", async () => {
+  const some = station({ broken: ["b"], missing: ["a", "c", "d"] });
+  assert.equal(await some.radio.start(), true);
+  assert.equal(list(some.played), "e");
+
+  const none = station({ missing: names });
   assert.equal(await none.radio.start(), false);
   assert.equal(none.radio.on, false);
+});
+
+test("without a next song the one that plays goes round, until there is one", async () => {
+  const missing: string[] = [];
+  const { radio, played, at } = station({ missing });
+  await radio.start();
+  missing.push(...names);
+  radio.reconsider();
+  at.cycle = 36;
+  await radio.tick();
+  assert.equal(list(played), "a");
+  assert.equal(radio.on, true);
+  missing.length = 0;
+  await radio.tick();
+  assert.equal(list(played), "a", "not asked for again at every tick");
+  at.cycle = 60;
+  await radio.tick();
+  assert.equal(played.length, 2);
 });

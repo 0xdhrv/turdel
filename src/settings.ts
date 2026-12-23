@@ -32,6 +32,8 @@ export interface Settings {
   audioDevice: string;
   maxPolyphony: number;
   multiChannelOrbits: boolean;
+  /** What the radio plays: see `stations`. */
+  station: string;
   /** The pattern open when the app last closed. */
   lastPattern: string;
 }
@@ -60,6 +62,7 @@ export const defaults: Settings = {
   audioDevice: "",
   maxPolyphony: 128,
   multiChannelOrbits: false,
+  station: "all",
   lastPattern: "",
 };
 

@@ -223,6 +223,7 @@ test("suggests functions and sounds", () => {
 });
 
 test("the radio plays on by itself until the code is touched", async () => {
+  changeSetting("station", "patterns");
   const { app, tui, text, frames } = start('$: s("sine*4")');
   tui.press("alt+r");
   await wait(500);
@@ -233,22 +234,9 @@ test("the radio plays on by itself until the code is touched", async () => {
   assert.doesNotMatch(app.editor.code, /sine\*4/, "it put a pattern of its own on");
   const first = app.editor.code;
 
-  // Its time is up and a phrase ends: the next one comes in under the one that plays.
-  const { scheduler } = engine.repl;
-  const now = performance.now;
-  performance.now = () => now.call(performance) + 10 * 60_000;
-  try {
-    scheduler.setCps(8);
-    for (let tries = 0; tries < 100 && app.editor.code === first; tries++) {
-      await wait(20);
-      frames(1);
-    }
-  } finally {
-    performance.now = now;
-  }
+  tui.press("alt+j");
+  for (let tries = 0; tries < 100 && !engine.fade; tries++) await wait(10);
   assert.notEqual(app.editor.code, first);
-  // The code is on the page before it has been evaluated.
-  await wait(60);
   assert.ok(engine.fade, "faded, not cut");
   assert.equal(app.radio.on, true);
 
@@ -258,6 +246,103 @@ test("the radio plays on by itself until the code is touched", async () => {
   assert.equal(engine.state.playing, true, "the music does not stop with the radio");
   assert.match(text(), /yours now/);
   engine.stop();
+});
+
+test("a song of the radio's leaves nothing behind unless it is kept or changed", async () => {
+  const { prepare } = engine;
+  // These tests have no samples, and need none: nobody listens.
+  engine.prepare = async () => true;
+  changeSetting("station", "ambient");
+  const patterns = () => (existsSync(join(home, "patterns")) ? readdirSync(join(home, "patterns")) : []);
+  const before = patterns();
+  const command = (name: string) => {
+    tui.press("ctrl+p");
+    frames(15);
+    tui.type(name);
+    tui.press("enter");
+    frames(15);
+  };
+  const { app, tui, text, frames } = start('$: s("sine*4")');
+  changeSetting("lastPattern", "before");
+  try {
+    tui.press("alt+r");
+    for (let tries = 0; tries < 100 && app.radio.changing; tries++) await wait(10);
+    frames();
+    assert.match(app.editor.code, /^\/\/ @title .+\n\/\/ @by turdel radio\n\/\/ Ambient in /);
+    assert.match(text(), /radio: Ambient/);
+    assert.deepEqual(patterns(), before);
+    assert.equal(settings.lastPattern, "before");
+
+    command("keep this song");
+    const kept = patterns().filter((name) => !before.includes(name));
+    assert.equal(kept.length, 1);
+    assert.equal(readFileSync(join(home, "patterns", kept[0]), "utf8").trim(), app.editor.code.trim());
+    assert.equal(app.radio.on, true, "the radio goes on");
+
+    command("station: Dub");
+    for (let tries = 0; tries < 100 && !/Dub in/.test(app.editor.code); tries++) await wait(10);
+    assert.match(app.editor.code, /\/\/ Dub in /);
+    assert.equal(settings.station, "dub");
+  } finally {
+    engine.prepare = prepare;
+    app.radio.stop();
+    engine.stop();
+    changeSetting("station", "all");
+  }
+});
+
+test("begins as a radio, with the picture and the name of the song", async () => {
+  const { prepare } = engine;
+  const sounds = engine.webaudio.soundMap.get();
+  // Whatever a song asks for is a triangle here, as these tests have no samples.
+  engine.prepare = async (needs) => {
+    const { soundMap } = engine.webaudio;
+    for (const { s } of needs) soundMap.setKey(s.toLowerCase(), soundMap.get().triangle);
+    return true;
+  };
+  engine.stop();
+  let quits = 0;
+  const app = createApp({ engine, page: { name: "radio", code: "", kind: "song" }, quit: () => quits++, tuned: "house" });
+  const tui = createTestApp({ columns: 110, rows: 32, view: app.view, keys: app.keys, mouse: true, fps: 30 });
+  const last = () => tui.screen().at(-1)!;
+  const settle = async (done: () => unknown) => {
+    for (let tries = 0; tries < 100 && !done(); tries++) {
+      await wait(10);
+      tui.advance(33);
+    }
+  };
+  try {
+    tui.settle();
+    assert.match(last(), /Tuning in/);
+    await settle(() => engine.state.playing && !app.radio.changing);
+    await wait(200);
+    tui.advance(33);
+    const first = app.editor.code.match(/@title (.+)/)![1];
+    assert.ok(last().includes(`▶ ${first}  Deep house`), last());
+    assert.match(last(), /n next +k keep/);
+    assert.ok(!tui.screen().join("").includes("setcpm"), "the code is hidden");
+    assert.ok(tui.screen().slice(0, -1).join("").trim().length > 50, "the picture is there");
+    assert.equal(settings.station, "all", "a station from the command line is for this once");
+
+    tui.press("n");
+    await settle(() => !app.editor.code.includes(first) && !app.radio.changing);
+    tui.advance(33);
+    assert.ok(!last().includes(first));
+    assert.match(last(), /Deep house/);
+
+    tui.press("x");
+    tui.advance(33);
+    assert.match(tui.screen().join("\n"), /@by turdel radio/, "any other key shows the code");
+    assert.equal(app.radio.on, true, "and is not typed into it");
+    tui.press("f12");
+    tui.press("ctrl+c");
+    assert.equal(quits, 1, "Ctrl+C leaves at once");
+  } finally {
+    engine.prepare = prepare;
+    engine.webaudio.soundMap.set(sounds);
+    app.radio.stop();
+    engine.stop();
+  }
 });
 
 test("opens every drawer and closes it with Escape", async () => {

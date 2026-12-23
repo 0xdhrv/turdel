@@ -4,7 +4,11 @@ Changes to the `turdel-sounds` npm package. The website is released on its own a
 
 ## Unreleased
 
-- Radio: Alt+R in the playground, or `turdel radio`, plays one pattern after another until you stop it. Each is crossfaded into the next over four cycles, and the tempo glides from one to the other.
+- Radio: Alt+R in the playground, or `turdel radio`, plays one new song after another until you stop it. It writes them itself, in eight styles: jazz, bossa nova, lo-fi, deep house, disco, dub, synthwave and ambient. Each is crossfaded into the next while the tempo glides from one to the other.
+- Radio stations: everything, one style, or the examples and your own patterns. Alt+J goes on to the next song, and any song can be kept as a pattern.
+- The radio's songs are mastered: clearer, wider and as loud as streamed music, without clipping. Exports of them are too. A `// @mastered` line in a pattern's comments does the same for your own; without it a pattern sounds as it does on strudel.cc.
+- `turdel radio` shows the moving picture with the name of the song. `--plain` only names the songs.
+- WAV export: a kick that ducks other sounds on the very first beat no longer reports an error, and that beat is ducked, too.
 
 ## 0.1.1 (2026-12-22)
 

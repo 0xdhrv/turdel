@@ -16,7 +16,7 @@ import { network } from "./net.ts";
 import { type Host, type Panel, createField, wrap } from "./drawer.ts";
 import { type Command, type PanelName, createPanels, describe } from "./panels.ts";
 import { freeName, fromLink, listExamples, listPatterns, metadata, savePattern, toLink } from "./patterns.ts";
-import { createRadio } from "./radio.ts";
+import { type Program, type Station, asStation, createProgram, createRadio, stationName, stations } from "./radio.ts";
 import { lookup } from "./reference.ts";
 import { startExport } from "./render.ts";
 import { createRoll, drawWave } from "./roll.ts";
@@ -33,8 +33,8 @@ export interface Page {
   name: string;
   code: string;
   path?: string;
-  /** `library` pages are ours to save; a `file` belongs to the player. */
-  kind: "scratch" | "library" | "example" | "file";
+  /** `library` pages are ours to save; a `file` belongs to the player; a `song` is the radio's and gone after it, unless it is kept. */
+  kind: "scratch" | "library" | "example" | "file" | "song";
 }
 
 export interface AppHooks {
@@ -51,6 +51,8 @@ export interface AppHooks {
   fewShades?: boolean;
   /** Whether to begin with the logo. */
   splash?: boolean;
+  /** Begins as a radio: this station plays, and only the picture shows. */
+  tuned?: Station;
 }
 
 /** The keys Emacs needs for itself, which the app then leaves alone. */
@@ -64,7 +66,7 @@ function openAddress(address: string): void {
 
 export type App = ReturnType<typeof createApp>;
 
-export function createApp({ engine, page: first, folders = [], quit, wake, output, fewShades, splash = false }: AppHooks) {
+export function createApp({ engine, page: first, folders = [], quit, wake, output, fewShades, splash = false, tuned }: AppHooks) {
   const editor: Editor = createEditor();
   const stage = createStage(fewShades);
   const roll = createRoll();
@@ -118,7 +120,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
   let pictured = { of: "", at: -Infinity };
   let ran = -Infinity;
   /** Only the picture, without the code. */
-  let bare = false;
+  let bare = tuned !== undefined;
   /** The logo is on the screen, for this many milliseconds so far. */
   let intro = splash ? { time: 0 } : undefined;
   const introCanvas = createCanvasElement(2, 4);
@@ -143,7 +145,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     completion = help = undefined;
     vim.reset();
     engine.state.error = undefined;
-    if (next.kind !== "file") changeSetting("lastPattern", next.name);
+    if (next.kind !== "file" && next.kind !== "song") changeSetting("lastPattern", next.name);
   }
 
   /** Writes the code down where it belongs. Work is never dropped, except in a file that is not ours. */
@@ -227,7 +229,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     const good = await engine.evaluate(text, true, fadeCycles);
     evaluatedAt = clock;
     if (!good) return false;
-    if (page.kind !== "example") rememberVersion(page.name, text);
+    if (page.kind !== "example" && page.kind !== "song") rememberVersion(page.name, text);
     roll.ring(clock);
     editor.adopt(engine.state.evaluation!);
     return true;
@@ -246,29 +248,66 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     if (!engine.state.playing) void evaluate();
   }
 
-  /** Plays on by itself: a new pattern every couple of minutes, each faded into the next. */
-  const radio = createRadio({
-    tracks: () => [...listExamples(), ...listPatterns()],
-    cycle: () => engine.repl.scheduler.now(),
+  const asRadio = tuned !== undefined;
+  const station = (): Station => tuned ?? asStation(settings.station) ?? "all";
+  const program = createProgram(() => [...listExamples(), ...listPatterns()]);
+  /** Plays on by itself, each piece faded into the next. */
+  const radio = createRadio<Program>({
+    next: (after) => program(station(), after),
+    prepare: async (track) => !track.needs || engine.prepare(track.needs),
+    position: () => engine.position,
+    cps: () => engine.fade?.cps ?? engine.cps,
     async play(track, fadeCycles) {
-      load({ name: track.name, code: track.code, path: track.path, kind: track.example ? "example" : "library" });
+      const { name, code } = track;
+      load(track.style ? { name, code, kind: "song" } : { name, code, path: track.path, kind: track.example ? "example" : "library" });
       const good = await evaluate(fadeCycles);
-      if (good) notify(`Radio: ${track.name}`);
+      // With the code hidden, the line below the picture names the song all the time.
+      if (good && !bare) notify(track.style ? `Radio: ${name}, ${stationName(track.style)}` : `Radio: ${name}`);
       return good;
     },
   });
 
-  function toggleRadio(): void {
-    if (radio.on) {
-      radio.stop();
-      return notify("Radio off. This one plays on.");
-    }
-    const go = () => void radio.start(page.name).then((good) => good || notify("The radio found nothing it could play", true));
+  function startRadio(): void {
+    const go = () => {
+      if (!bare) notify("The radio is tuning in…");
+      void radio.start({ name: page.name, code: editor.code }).then((good) => {
+        if (!good) notify(station() === "patterns" ? "The radio found nothing it could play" : "The radio could not load its sounds. Is there a network?", true);
+      });
+    };
     if (page.kind === "file" && editor.code !== saved) askToSave(go);
     else {
       save();
       go();
     }
+  }
+
+  function toggleRadio(): void {
+    if (!radio.on) return startRadio();
+    radio.stop();
+    notify("Radio off. This one plays on.");
+  }
+
+  function nextSong(): void {
+    if (!radio.on) return startRadio();
+    if (radio.changing) return;
+    notify("The next one is coming in");
+    void radio.skip();
+  }
+
+  function tuneIn(to: Station): void {
+    tuned = undefined;
+    changeSetting("station", to);
+    radio.reconsider();
+    nextSong();
+  }
+
+  /** Puts the song that plays among the player's own patterns. The radio goes on. */
+  function keepSong(): void {
+    if (page.kind !== "song" || !editor.code) return notify("Only a song of the radio's has to be kept. This one is saved already.");
+    const name = freeName(page.name);
+    page = { ...page, name, path: savePattern(name, editor.code), kind: "library" };
+    saved = editor.code;
+    notify(`Kept as ${name}`);
   }
 
   /** The radio is for leaving alone: it goes off when the music stops or the code is touched. */
@@ -311,6 +350,10 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
       else if (key === "audioDevice") engine.setDevice(settings.audioDevice).catch((error: Error) => notify(error.message, true));
       else if (key === "maxPolyphony" || key === "multiChannelOrbits") engine.setPolyphony(settings.maxPolyphony, settings.multiChannelOrbits);
       else if (key === "keybindings") vim.reset();
+      else if (key === "station") {
+        tuned = undefined;
+        radio.reconsider();
+      }
     },
     tryTheme: (name = settings.theme) => wear(name),
     startExport: (options) => startExport({ ...options, folders }),
@@ -396,7 +439,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
   function hideCode(): void {
     bare = !bare;
     show(undefined);
-    if (bare) notify("Any key brings the code back");
+    if (bare && !radio.on) notify("Any key brings the code back");
   }
 
   const find = () => {
@@ -421,6 +464,9 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     { name: "New pattern", keys: "Ctrl+N", run: () => open({ name: "untitled", code: "" }) },
     { name: "Surprise me", keys: "", run: shuffle },
     { name: "Radio: play on by itself", keys: "Alt+R", run: toggleRadio },
+    { name: "Radio: next song", keys: "Alt+J", run: nextSong },
+    { name: "Radio: keep this song", keys: "", run: keepSong },
+    ...stations.map((each) => ({ name: `Radio station: ${stationName(each)}`, keys: "", run: () => tuneIn(each) })),
     { name: "Browse sounds", keys: "Ctrl+B", run: () => show("sounds") },
     {
       name: "Add a folder of sounds",
@@ -508,6 +554,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     [["alt+g", "©"], () => show("outline")],
     [["alt+v", "√"], () => show("versions")],
     [["alt+r", "®"], toggleRadio],
+    [["alt+j", "∆"], nextSong],
     [["f12"], hideCode],
     [["ctrl+f"], find],
     [["ctrl+q"], leave],
@@ -646,7 +693,9 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
       return true;
     }
     if (matchesShortcut(key, "ctrl+c")) {
-      if (copySelection(context())) notify("Copied");
+      // What began as a radio ends as one.
+      if (asRadio && bare) leave();
+      else if (copySelection(context())) notify("Copied");
       else if (engine.state.playing) engine.stop();
       else leave();
       return true;
@@ -664,7 +713,9 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     if (helped && key.name === "escape") return true;
     if (shortcut(key)) return true;
     if (bare) {
-      bare = false;
+      if (radio.on && key.text === "n") nextSong();
+      else if (radio.on && key.text === "k") keepSong();
+      else bare = false;
       return true;
     }
 
@@ -801,7 +852,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     const changed = editor.code !== saved || (state.evaluation && state.playing && state.evaluation.code !== editor.code);
     x = stage.text(x, y, page.name, theme.fg, { right }) + (changed ? 1 : 2);
     if (changed) x = stage.text(x, y, "•", theme.accent) + 2;
-    if (radio.on) x = stage.text(x, y, "radio", theme.accent, { right }) + 2;
+    if (radio.on) x = stage.text(x, y, radio.playing?.style ? `radio: ${stationName(radio.playing.style)}` : "radio", theme.accent, { right }) + 2;
     if (settings.keybindings === "vim") x = stage.text(x, y, vim.status, theme.accent, { right }) + 2;
     const loading = state.loading ? "Loading sounds" : network.active ? "Loading" : "";
     if (loading) x = stage.text(x, y, `${"⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[Math.floor(clock / 80) % 10]} ${loading}`, theme.muted, { right }) + 2;
@@ -810,13 +861,36 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
       stage.text(right - speed.text.length, y, speed.text, theme.muted);
       if (x + speed.text.length > right) return;
     }
-    const hints = speed ? "" : radio.on ? "Alt+R radio off   Ctrl+P all" : state.playing ? `Ctrl+S update   ${settings.keybindings === "emacs" ? "Ctrl+C" : "Ctrl+T"} stop   Ctrl+P all` : "Ctrl+S play   Ctrl+P all";
+    const hints = speed ? "" : radio.on ? "Alt+J next   Alt+R radio off   Ctrl+P all" : state.playing ? `Ctrl+S update   ${settings.keybindings === "emacs" ? "Ctrl+C" : "Ctrl+T"} stop   Ctrl+P all` : "Ctrl+S play   Ctrl+P all";
     const problem = state.error?.message ?? (message.error && message.until > performance.now() ? message.text : "");
     if (problem) {
       const lines = wrap(problem.replace(/\s+/g, " "), Math.max(20, Math.min(stage.columns - 4, 96))).slice(0, 3);
       lines.forEach((line, index) => stage.text(2, y - lines.length + index, line, theme.error));
     } else if (message.until > performance.now()) stage.text(x, y, message.text, theme.fg, { right });
     if ((problem || message.until <= performance.now()) && x + hints.length < right) stage.text(right - hints.length, y, hints, theme.muted);
+  }
+
+  /** The line under a picture without code: what the radio plays, and what one can do about it. */
+  function paintCaption(y: number): void {
+    const right = stage.columns - 2;
+    const said = message.until > performance.now() ? message : undefined;
+    const color = said?.error ? theme.error : theme.fg;
+    if (!radio.on) {
+      if (said) stage.text(2, y, said.text, color, { right });
+      return;
+    }
+    // The picture reaches down to here, and would show between the words.
+    stage.shade(0, y, stage.columns, 1);
+    const { playing } = radio;
+    const spinner = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[Math.floor(clock / 80) % 10];
+    let x = stage.text(2, y, engine.state.playing ? "▶ " : `${spinner} `, theme.accent);
+    x = stage.text(x, y, engine.state.playing ? page.name : "Tuning in", theme.fg, { right }) + 2;
+    if (engine.state.playing && playing?.style) x = stage.text(x, y, stationName(playing.style), theme.accent, { right }) + 2;
+    if (said) stage.text(x, y, said.text, color, { right });
+    else {
+      const hints = "n next   k keep   F8 picture   Any other key code";
+      if (x + hints.length < right) stage.text(right - hints.length, y, hints, theme.muted);
+    }
   }
 
   /** The picture behind the code. It is most of the work of a frame, so it is only redone when it is due. */
@@ -851,7 +925,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     // The fire already shows the sound where the wave would be.
     if (backdrop !== "oven" || theirs) {
       const scope = backdrop === "scope" && !theirs;
-      drawWave(picture, engine.wave(), theme, { x: 0, y: scope ? height * 0.2 : height - 13, width, height: scope ? height * 0.6 : 11 }, playing ? 1 : 0.35);
+      drawWave(picture, engine.wave(), theme, { x: 0, y: scope ? height * 0.2 : height - (bare && radio.on ? 17 : 13), width, height: scope ? height * 0.6 : 11 }, playing ? 1 : 0.35);
     }
     stage.finish(settings.pixels);
   }
@@ -919,10 +993,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     paintPicture(from, columns * 2, rows * 4);
     const theirs = strudelCanvas();
     if (theirs.draws > 0 && engine.state.playing) paintMarks(stage, theme, theirs, 0, 0, from.rect);
-    if (bare) {
-      if (message.until > performance.now() && !message.error) stage.text(2, rows - 1, message.text, theme.fg);
-      return;
-    }
+    if (bare) return paintCaption(rows - 1);
 
     const typing = !drawer && !prompt && !question;
     const flash = settings.flash ? Math.max(0, 1 - (clock - evaluatedAt) / 260) : 0;
@@ -954,6 +1025,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
 
   load(first);
   watch();
+  if (asRadio) startRadio();
 
   return {
     view,

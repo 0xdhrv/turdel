@@ -56,6 +56,12 @@ test("round-trips code through a link", () => {
   assert.equal(run(["link", "same.js"]).stdout, stdout);
 });
 
+test("knows its radio stations", () => {
+  const { status, stderr } = run(["radio", "polka", "--silent"]);
+  assert.equal(status, 1);
+  assert.match(stderr, /no station called polka\. There are all, jazz, .*patterns/);
+});
+
 test("says which library to install where Linux lacks one", () => {
   const broken = (library: string) => {
     const source = `throw new Error("${library}: cannot open shared object file: No such file or directory")`;
