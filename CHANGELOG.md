@@ -2,7 +2,7 @@
 
 Changes to the `turdel-sounds` npm package. The website is released on its own and has no versions.
 
-## Unreleased
+## 0.2.0 (2026-12-23)
 
 - Radio: Alt+R in the playground, or `turdel radio`, plays one new song after another until you stop it. It writes them itself, in eight styles: jazz, bossa nova, lo-fi, deep house, disco, dub, synthwave and ambient. Each is crossfaded into the next while the tempo glides from one to the other.
 - Radio stations: everything, one style, or the examples and your own patterns. Alt+J goes on to the next song, and any song can be kept as a pattern.
