@@ -2,6 +2,10 @@
 
 Changes to the `turdel-sounds` npm package. The website is released on its own and has no versions.
 
+## Unreleased
+
+- A soundfont recording that cannot be decoded, such as `gm_vibraphone` from note 86 up, no longer ends turdel. It names the sound and plays the other notes.
+
 ## 0.1.1 (2026-12-22)
 
 - On Linux without PipeWire or ALSA, turdel says which package to install. The playground used to close without a word.
