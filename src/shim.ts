@@ -317,6 +317,18 @@ Object.defineProperty(AudioWorklet.prototype, "addModule", {
   },
 });
 
+// Strudel's soundfont loader only passes a callback for success. Audio that cannot
+// be decoded would leave it waiting, and reject a promise that nobody holds, which
+// ends the process. It gets no buffer instead, which it reports like any error.
+const { BaseAudioContext } = audio;
+const { decodeAudioData } = BaseAudioContext.prototype;
+Object.defineProperty(BaseAudioContext.prototype, "decodeAudioData", {
+  configurable: true,
+  value(this: unknown, data: ArrayBuffer, done?: (buffer?: unknown) => void, failed?: (error: Error) => void) {
+    return decodeAudioData.call(this, data, done, failed ?? (done && (() => done())));
+  },
+});
+
 // soundfont2 is CommonJS whose exports Node cannot name ahead of time, which
 // breaks the named import inside @strudel/soundfonts.
 // This is TypeScript in a checkout and JavaScript in the package.

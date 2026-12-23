@@ -418,6 +418,7 @@ export async function createEngine(options: EngineOptions = {}) {
   async function evaluate(code: string, autostart = true, fadeCycles = 0): Promise<boolean> {
     state.pending = true;
     state.error = undefined;
+    damaged.clear();
     // A pattern that sets no tempo was written for Strudel's own, not for the one the last pattern left behind.
     fading = fadeCycles > 0 && state.playing ? { cycles: fadeCycles, cps: repl.scheduler.cps, resets: !/\bset[cC]p[sm]\s*\(/.test(code) } : undefined;
     // Strudel refuses empty code; an empty page is simply silence.
@@ -464,11 +465,36 @@ export async function createEngine(options: EngineOptions = {}) {
     return Object.keys(found).length;
   }
 
+  /** The notes already reported as damaged since the last evaluation. */
+  const damaged = new Set<string>();
+
+  /** Makes soundfonts name the sound when one of their recordings cannot be decoded, once rather than on every note. */
+  function reportDamage(): void {
+    for (const [name, { onTrigger, data }] of Object.entries<any>(webaudio.soundMap.get())) {
+      if (data.type !== "soundfont") continue;
+      const trigger = async (...given: unknown[]) => {
+        try {
+          return await onTrigger(...given);
+        } catch (error) {
+          const [, note] = (error as Error).message.match(/^no soundfont buffer found .*pitch: (.+)$/) ?? [];
+          if (!note) throw error;
+          const message = `${name} cannot play note ${note}, its recording is damaged`;
+          // Strudel skips a note that comes back without a sound.
+          if (damaged.has(message)) return;
+          damaged.add(message);
+          throw new Error(message);
+        }
+      };
+      webaudio.registerSound(name, trigger, data);
+    }
+  }
+
   async function prebake(): Promise<void> {
     webaudio.registerSynthSounds();
     webaudio.registerZZFXSounds();
     if (options.bare) return;
     soundfonts.registerSoundfonts();
+    reportDamage();
     const dough = "https://raw.githubusercontent.com/felixroos/dough-samples/main";
     const banks: [string, Record<string, unknown>][] = [
       [`${dough}/tidal-drum-machines.json`, { prebake: true, tag: "drum-machines" }],

@@ -2,6 +2,10 @@
 
 Changes to the `turdel-sounds` npm package. The website is released on its own and has no versions.
 
+## 0.2.1 (2026-12-23)
+
+- A soundfont recording that cannot be decoded, such as `gm_vibraphone` from note 86 up, no longer ends turdel. It names the sound and plays the other notes.
+
 ## 0.2.0 (2026-12-23)
 
 - Radio: Alt+R in the playground, or `turdel radio`, plays one new song after another until you stop it. It writes them itself, in eight styles: jazz, bossa nova, lo-fi, deep house, disco, dub, synthwave and ambient. Each is crossfaded into the next while the tempo glides from one to the other.
