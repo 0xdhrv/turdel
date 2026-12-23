@@ -9,6 +9,7 @@
     "images": "node scripts/images.ts",
     "loop": "node scripts/loop.ts",
     "check": "npm run build && npx wrangler deploy --dry-run",
+    "cloudflare": "cd .. && npm ci --ignore-scripts && cd site && npm ci && node scripts/font.ts && npm run build",
     "predeploy": "node -e \"if(!fs.existsSync('public/fonts/berkeley-mono-regular.woff2'))throw Error('Berkeley Mono is missing, see RELEASING.md')\"",
     "deploy": "npm run build && npx wrangler deploy"
   },
