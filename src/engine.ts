@@ -64,6 +64,14 @@ export interface Evaluation {
   sliders: SliderSpec[];
 }
 
+/** When a pattern is on the air. */
+export interface Airing {
+  /** When it begins, in milliseconds since 1970. */
+  airs: number;
+  /** How long it is. After that there is silence. */
+  cycles: number;
+}
+
 export interface EngineOptions {
   /** Plays into nothing: for tests, and for machines without a sound card. */
   silent?: boolean;
@@ -338,32 +346,112 @@ export async function createEngine(options: EngineOptions = {}) {
     return foreign ? quieter.withHap((hap: Hap) => hap.setContext({ ...hap.context, locations: [] })) : quieter;
   }
 
+  // --- on the air --------------------------------------------------------------
+
+  /** A pattern whose place is given by the clock on the wall, and not by when it was put on. */
+  let asked: Airing | undefined;
+  let airing: (Airing & { cps: number }) | undefined;
+  /** Its first cycle, for the scheduler. The bars before it are the silence in which it is put on. */
+  const LEAD = 8;
+  /** Seconds between two looks at the clock. */
+  const LOOK = 1;
+  /** Further off than this, in seconds, it jumps to where it should be. Less is caught up with unheard. */
+  const JUMP = 0.08;
+  /** The most the tempo is bent for that. */
+  const BEND = 0.004;
+  /** What to add to the sound card's time for the time of day, in seconds. */
+  let offset = 0;
+
+  /**
+   * The sound card's time moves on in steps, so it is late by up to one of
+   * them. Of several readings the lowest is the one that is right.
+   */
+  const readOffset = (): number => Date.now() / 1000 - context.currentTime;
+
+  /** The cycle that has to be scheduled for a time of the sound card's, so that it is heard when it is due. */
+  function dueAt(phase: number): number {
+    const delay = repl.scheduler.latency + (context.outputLatency || 0);
+    return LEAD + (phase + delay + offset - airing!.airs / 1000) * airing!.cps;
+  }
+
+  function jump(phase: number): void {
+    const { scheduler } = repl;
+    scheduler.cps = airing!.cps;
+    scheduler.lastEnd = dueAt(phase);
+    // It takes both the cycle and the time from the next tick on.
+    scheduler.num_ticks_since_checkpoint = 0;
+  }
+
+  /** Puts a pattern on at the place it has by now, and keeps it there. */
+  function air(pattern: any, wanted: Airing): any {
+    const { scheduler } = repl;
+    const mine = (airing = { ...wanted, cps: scheduler.cps });
+    if (scheduler.started) deck = (deck + 1) % DECKS;
+    else deck = 0;
+    origin = LEAD;
+    offset = readOffset();
+    // A clock that has not started yet begins this much later.
+    jump(scheduler.started ? scheduler.clock.getPhase() : context.currentTime + scheduler.clock.minLatency);
+    let lowest = Infinity;
+    let looked = performance.now();
+    settling = setInterval(() => {
+      if (!scheduler.started) return release();
+      lowest = Math.min(lowest, readOffset());
+      if (performance.now() - looked < LOOK * 1000) return;
+      offset = lowest;
+      lowest = Infinity;
+      looked = performance.now();
+      const phase = scheduler.clock.getPhase();
+      const late = (dueAt(phase) - scheduler.lastEnd) / mine.cps;
+      if (Math.abs(late) > JUMP) return jump(phase);
+      // Half of what is missing until the next look, so that it does not swing back and forth.
+      const bend = Math.max(-BEND, Math.min(BEND, late / LOOK / 2));
+      scheduler.setCps(mine.cps * (1 + (Math.abs(late) < 0.002 ? 0 : bend)));
+    }, 40);
+    settling.unref?.();
+    // Once it is let go it goes round like any other pattern.
+    return place(pattern).filterHaps((hap: Hap) => {
+      const begin = Number((hap.whole ?? hap.part).begin);
+      return begin >= LEAD && (airing !== mine || begin < LEAD + mine.cycles);
+    });
+  }
+
+  /** Lets a pattern that is on the air go its own way from where it is. */
+  function release(): void {
+    if (!airing) return;
+    clearInterval(settling);
+    repl.scheduler.setCps(airing.cps);
+    airing = undefined;
+  }
+
   /**
    * Plays the old pattern and the next one together for a while, like two
    * records: from the next whole cycle, one gets quieter as the other gets
    * louder, at equal power, and the tempo glides from one to the other.
    */
   function crossfade(pattern: any): any {
-    const asked = fading;
+    const wanted = fading;
     fading = undefined;
     clearInterval(settling);
+    airing = undefined;
     const { scheduler } = repl;
     const old = fade ? mixed : plain;
     fade = undefined;
-    if (!asked || !old || !scheduler.started) {
+    if (asked) return (mixed = plain = air(pattern, asked));
+    if (!wanted || !old || !scheduler.started) {
       if (!scheduler.started) origin = deck = 0;
       return (mixed = plain = place(pattern));
     }
-    const target = asked.resets ? 0.5 : scheduler.cps;
-    scheduler.setCps(asked.cps);
+    const target = wanted.resets ? 0.5 : scheduler.cps;
+    scheduler.setCps(wanted.cps);
     const from = Math.ceil(scheduler.now());
-    const to = from + asked.cycles;
+    const to = from + wanted.cycles;
     origin = from;
     deck = (deck + 1) % DECKS;
     const next = place(pattern);
     plain = next;
     fade = { from, to, cps: target };
-    const progress = (cycle: number) => Math.max(0, Math.min(1, (cycle - from) / asked.cycles));
+    const progress = (cycle: number) => Math.max(0, Math.min(1, (cycle - from) / wanted.cycles));
     const finish = () => {
       clearInterval(settling);
       fade = undefined;
@@ -376,11 +464,11 @@ export async function createEngine(options: EngineOptions = {}) {
       const now = scheduler.now();
       if (!scheduler.started || now >= to) return finish();
       // By ratio, as a pitch fader does: the same share of the way sounds like the same step.
-      scheduler.setCps(asked.cps * (target / asked.cps) ** progress(now));
+      scheduler.setCps(wanted.cps * (target / wanted.cps) ** progress(now));
     }, 40);
     settling.unref?.();
     return (mixed = core.stack(
-      leveled(old, asked.cps, (cycle) => (cycle < to ? Math.cos((progress(cycle) * Math.PI) / 2) : 0), true),
+      leveled(old, wanted.cps, (cycle) => (cycle < to ? Math.cos((progress(cycle) * Math.PI) / 2) : 0), true),
       leveled(next, target, (cycle) => (cycle < from ? 0 : Math.sin((progress(cycle) * Math.PI) / 2))),
     ));
   }
@@ -414,16 +502,20 @@ export async function createEngine(options: EngineOptions = {}) {
     },
   });
 
-  /** With `fadeCycles`, what plays now is not cut off: the two are crossfaded over that many cycles. */
-  async function evaluate(code: string, autostart = true, fadeCycles = 0): Promise<boolean> {
+  /**
+   * With `fadeCycles`, what plays now is not cut off: the two are crossfaded over that many cycles.
+   * With `air`, it does not begin at its beginning but where it is by the time of day.
+   */
+  async function evaluate(code: string, autostart = true, fadeCycles = 0, air?: Airing): Promise<boolean> {
     state.pending = true;
     state.error = undefined;
     damaged.clear();
     // A pattern that sets no tempo was written for Strudel's own, not for the one the last pattern left behind.
-    fading = fadeCycles > 0 && state.playing ? { cycles: fadeCycles, cps: repl.scheduler.cps, resets: !/\bset[cC]p[sm]\s*\(/.test(code) } : undefined;
+    asked = air;
+    fading = !air && fadeCycles > 0 && state.playing ? { cycles: fadeCycles, cps: repl.scheduler.cps, resets: !/\bset[cC]p[sm]\s*\(/.test(code) } : undefined;
     // Strudel refuses empty code; an empty page is simply silence.
     const pattern = await repl.evaluate(code.trim() ? code : "silence", autostart);
-    fading = undefined;
+    fading = asked = undefined;
     state.pending = false;
     if (!pattern) return false;
     const { miniLocations, widgets: specs, sliders } = repl.state;
@@ -618,6 +710,7 @@ export async function createEngine(options: EngineOptions = {}) {
     repl,
     silent,
     evaluate,
+    release,
     addFolder,
     sounds,
     /** Scale names as mini-notation takes them, without spaces. */

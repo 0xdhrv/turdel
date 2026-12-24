@@ -34,7 +34,7 @@ export function createChance(seed: number) {
 
 // --- chords ----------------------------------------------------------------
 
-/** A bar has sixteen steps, whatever is played on them. */
+/** A bar of four has sixteen steps, whatever is played on them. Other time signatures have as many as their grids are long. */
 export const STEPS = 16;
 
 export interface Chord {
@@ -118,7 +118,7 @@ export interface Step {
 const divisor = (a: number, b: number): number => (b ? divisor(b, a % b) : a);
 
 /** One bar of mini-notation, with rests where nothing sounds. */
-export function writeBar(steps: Step[]): string {
+export function writeBar(steps: Step[], size = STEPS): string {
   const words: [string, number][] = [];
   let at = 0;
   for (const step of steps) {
@@ -126,11 +126,11 @@ export function writeBar(steps: Step[]): string {
     words.push([step.word, step.length]);
     at = step.at + step.length;
   }
-  if (at < STEPS) words.push(["~", STEPS - at]);
+  if (at < size) words.push(["~", size - at]);
   if (words.length === 1) return words[0][0];
-  const [[first, size]] = words;
-  if (words.every(([word, length]) => word === first && length === size)) return `${first}*${words.length}`;
-  const unit = words.reduce((all, [, length]) => divisor(all, length), STEPS);
+  const [[first, each]] = words;
+  if (words.every(([word, length]) => word === first && length === each)) return `${first}*${words.length}`;
+  const unit = words.reduce((all, [, length]) => divisor(all, length), size);
   return `[${words.map(([word, length]) => (length === unit ? word : `${word}@${length / unit}`)).join(" ")}]`;
 }
 
@@ -157,11 +157,11 @@ export function writeBars(bars: string[], indent = "  "): string {
 }
 
 /** Where an `x` is, something begins. It lasts until the next one, or `most` steps. */
-export function readGrid(grid: string, most = STEPS): { at: number; length: number }[] {
+export function readGrid(grid: string, most = grid.length): { at: number; length: number }[] {
   const starts = [...grid].flatMap((mark, at) => (mark === "x" ? [at] : []));
-  return starts.map((at, index) => ({ at, length: Math.min(most, (starts[index + 1] ?? STEPS) - at) }));
+  return starts.map((at, index) => ({ at, length: Math.min(most, (starts[index + 1] ?? grid.length) - at) }));
 }
-export const writeGrid = (grid: string, word: string, most?: number): string => writeBar(readGrid(grid, most).map((step) => ({ ...step, word })));
+export const writeGrid = (grid: string, word: string, most?: number): string => writeBar(readGrid(grid, most).map((step) => ({ ...step, word })), grid.length);
 
 export function writeChords(bars: Bar[]): string {
   return writeBars(bars.map((bar) => (bar.length === 1 ? bar[0].name : `[${bar.map((chord) => chord.name).join(" ")}]`)));
@@ -202,6 +202,7 @@ export function bassFigure(bars: Bar[], figures: string[], key: Key, chance: Cha
           const word = chord.at > 0 && chord.at === step.at ? "r" : step.word;
           return { ...step, word: noteName(pitch[word], key) };
         }),
+      figure.reduce((all, { length }) => all + length, 0),
     );
   });
 }
@@ -283,6 +284,7 @@ const ARCH = [0, 2, 5, 0];
  * that sounds then, which is what makes it a tune rather than a row of notes.
  */
 export function writeTune(bars: Bar[], key: Key, chance: Chance, { low, high, rhythms, plans, most = 8, slides = 0 }: TuneOptions): string[] {
+  const size = rhythms[0].length;
   const plan = chance.pick(plans);
   const letters = [...new Set(plan.replaceAll(".", ""))];
   const chosen = chance.some(rhythms, letters.length);
@@ -321,11 +323,11 @@ export function writeTune(bars: Bar[], key: Key, chance: Chance, { low, high, rh
       return { at, length, pitch };
     });
   });
-  const line = tune.flatMap((steps, index) => steps.map((step) => ({ step, begin: index * STEPS + step.at })));
+  const line = tune.flatMap((steps, index) => steps.map((step) => ({ step, begin: index * size + step.at })));
   for (const [index, { step, begin }] of line.entries()) {
     const following = line[index + 1];
     if (!following || step.length > 2 || begin % 4 === 0 || following.begin !== begin + step.length || !chance.maybe(slides)) continue;
     step.pitch = following.step.pitch + (step.pitch < following.step.pitch || following.step.pitch >= high ? -1 : 1);
   }
-  return tune.map((steps) => writeBar(steps.map(({ at, length, pitch }) => ({ at, length, word: noteName(pitch, key) }))));
+  return tune.map((steps) => writeBar(steps.map(({ at, length, pitch }) => ({ at, length, word: noteName(pitch, key) })), size));
 }

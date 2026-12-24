@@ -2,6 +2,10 @@
 
 Changes to the `turdel-sounds` npm package. The website is released on its own and has no versions.
 
+## Unreleased
+
+- A radio station that everyone hears at the same time: `turdel radio gmt`, or "Radio station: GMT" in Ctrl+P. The song, its time signature and the place in it follow from the time in GMT, so two terminals play the same bar at the same moment. It uses only synths and never needs a network. New songs begin every three minutes, in 4/4, 3/4, 6/8, 5/4 and 7/8 by turns.
+
 ## 0.3.0 (2026-12-24)
 
 - Fourteen more backdrops: `belt`, `dough`, `sugar`, `pretzel`, `pie`, `waffle`, `coffee`, `candles`, `whisk`, `honeycomb`, `donuts`, `macarons`, `gingerbread` and `bundt`. F8 goes through them all.

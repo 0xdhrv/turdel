@@ -20,15 +20,20 @@ export interface Need {
 export interface Song {
   name: string;
   code: string;
-  style: StyleName;
+  /** `gmt` for the songs that everyone hears at the same time: see broadcast.ts. */
+  style: StyleName | "gmt";
   key: Key;
-  /** Beats per minute; a cycle is a bar of four. */
+  /** Beats per minute; a cycle is a bar, of four unless `meter` says otherwise. */
   bpm: number;
   /** How long it is, in cycles. */
   cycles: number;
   /** How many of them it shares with the song before it and the one after. */
   fade: number;
   needs: Need[];
+  /** Its time signature, when that is not 4/4 as a matter of course. */
+  meter?: string;
+  /** When it is on the air, in milliseconds since 1970: it is joined where it is by now. */
+  airs?: number;
 }
 
 export const SECTIONS = ["intro", "groove", "theme", "bridge", "solo", "break", "outro"] as const;
@@ -248,7 +253,7 @@ const THINGS = ["cinnamon", "poppy seed", "burnt sugar", "warm milk", "cardamom"
 const PLACES = ["the back room", "the corner bakery", "the harbor", "the fire escape", "the empty bar", "the garden wall", "the upstairs window", "the river road", "the old arcade", "the station café"];
 const WAYS = ["slow", "quiet", "golden", "velvet", "paper", "silver", "borrowed", "folded", "distant", "tender"];
 
-function title(chance: Chance): string {
+export function title(chance: Chance): string {
   const thing = chance.pick(THINGS);
   return chance.pick([() => `${thing} ${chance.pick(TIMES)}`, () => `${thing} by ${chance.pick(PLACES)}`, () => `${chance.pick(WAYS)} ${thing}`, () => `${thing} and ${chance.pick(THINGS.filter((other) => other !== thing))}`, () => `${chance.pick(["letters", "a postcard", "rain", "footsteps", "a waltz", "news", "steam", "a radio"])} from ${chance.pick(PLACES)}`, () => `${chance.pick(WAYS)} ${chance.pick(["waltzing", "drifting", "morning", "evening", "hands", "lights", "Sunday", "weather", "corridors", "windows", "sparrows", "machinery", "staircase", "company"])}`])();
 }

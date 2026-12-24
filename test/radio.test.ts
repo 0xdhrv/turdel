@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Song } from "../src/composer.ts";
+import { type Song, styleNames } from "../src/composer.ts";
 import { createChance } from "../src/theory.ts";
 import { FADE, type Track, asStation, createBag, createProgram, createRadio, stationName, stations } from "../src/radio.ts";
 
@@ -34,12 +34,12 @@ test("everything goes round the styles and keeps the tempo near", () => {
     if (at) assert.ok(Math.max(song.bpm / songs[at - 1].bpm, songs[at - 1].bpm / song.bpm) < 1.8);
   });
   assert.equal(new Set(songs.map((song) => song.code)).size, songs.length, "no song comes twice");
-  assert.equal(new Set(songs.map((song) => song.style)).size, stations.length - 2, "every style has its turn");
+  assert.equal(new Set(songs.map((song) => song.style)).size, styleNames.length, "every style has its turn");
 });
 
 test("a station plays only what it says", () => {
   const next = createProgram(() => tracks);
-  for (const station of stations.slice(1, -1)) assert.equal(next(station)?.style, station);
+  for (const station of styleNames) assert.equal(next(station)?.style, station);
   assert.ok(tracks.includes(next("patterns") as Track));
   assert.equal(asStation("lofi"), "lofi");
   assert.equal(asStation("polka"), undefined);

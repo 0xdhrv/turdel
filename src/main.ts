@@ -23,7 +23,8 @@ Usage
 
 A pattern is a file, the name of a saved pattern or example, a strudel.cc link,
 or - to read the code from standard input. A station is all, jazz, bossa, lofi,
-house, disco, dub, synthwave, ambient, or patterns: the examples and your own.
+house, disco, dub, synthwave, ambient, patterns: the examples and your own, or
+gmt: what everyone hears at the same time, by the clock and without a network.
 
 Options
   -s, --samples <folder>      add a folder of sounds; repeat for more
@@ -138,6 +139,7 @@ async function play(page: Page, folders: string[], silent: boolean): Promise<voi
 }
 
 async function radio(wanted: string | undefined, folders: string[], silent: boolean, plain: boolean): Promise<void> {
+  const { gmt, isDue } = await import("./broadcast.ts");
   const { asStation, createProgram, createRadio, stationName, stations } = await import("./radio.ts");
   const station = asStation(wanted ?? settings.station) ?? (wanted ? undefined : "all");
   if (!station) throw new Complaint(`There is no station called ${wanted}. There are ${stations.join(", ")}.`);
@@ -147,18 +149,22 @@ async function radio(wanted: string | undefined, folders: string[], silent: bool
   onLog(({ message, kind }) => kind !== "log" && say(message));
   captureConsole();
   const { createEngine } = await import("./engine.ts");
-  const engine = await createEngine({ folders, silent, maxPolyphony: settings.maxPolyphony, audioDevice: settings.audioDevice });
-  say("Loading sounds");
+  // What everyone hears needs no samples, and so no network.
+  const engine = await createEngine({ folders, silent, bare: station === "gmt", maxPolyphony: settings.maxPolyphony, audioDevice: settings.audioDevice });
+  if (station !== "gmt") say("Loading sounds");
   await engine.ready;
   const program = createProgram(() => [...listExamples(), ...listPatterns()]);
   const player = createRadio<import("./radio.ts").Program>({
     next: (after) => program(station, after),
-    prepare: async (track) => !track.needs || engine.prepare(track.needs),
+    prepare: async (track) => !track.needs?.length || engine.prepare(track.needs),
     position: () => engine.position,
     cps: () => engine.fade?.cps ?? engine.cps,
     async play(track, fadeCycles) {
-      const good = await engine.evaluate(track.code, true, fadeCycles);
-      if (good) say(track.style ? `Playing ${track.name}, ${stationName(track.style)}` : `Playing ${track.name}`);
+      const { airs, cycles } = track;
+      if (airs !== undefined && !isDue(airs, Date.now())) return false;
+      const good = await engine.evaluate(track.code, true, fadeCycles, airs === undefined ? undefined : { airs, cycles: cycles! });
+      if (good && track.style === "gmt") say(`${gmt(track.airs!)} GMT  ${track.name}, ${track.meter}`);
+      else if (good) say(track.style ? `Playing ${track.name}, ${stationName(track.style)}` : `Playing ${track.name}`);
       return good;
     },
   });

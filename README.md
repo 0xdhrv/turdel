@@ -29,6 +29,8 @@ word in the code sounds, it lights up in that color.
   back to any version you played.
 - **Or leave it on:** the radio writes a new song every few minutes, from jazz to deep house, and
   fades each into the next, with the picture moving to it. Any key shows the code.
+- **Or together:** `turdel radio gmt` plays the same bar of the same song in everyone's terminal, by the
+  clock alone, without a network.
 - **Find things:** search and hear every sound, and look up 568 functions with examples.
 - **Your editor, if you like:** open a file, save it somewhere else, and the music follows. Vim and
   Emacs keys are built in.
@@ -80,6 +82,7 @@ turdel "acid rye"                     # open a pattern
 turdel play song.str                  # play without the playground
 turdel radio                          # play one new song after another
 turdel radio lofi                     # the same, all in one style
+turdel radio gmt                      # what everyone hears right now, offline
 turdel render song.str -o song.wav    # export to a WAV file
 turdel link song.str                  # print a strudel.cc link
 ```

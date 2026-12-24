@@ -8,7 +8,7 @@ import { createBackdrops } from "./backdrops.ts";
 import { type Completion, complete } from "./complete.ts";
 import { type EditorView, createEditorView, paintMarks } from "./editor-view.ts";
 import { type Editor, createEditor } from "./editor.ts";
-import type { Engine } from "./engine.ts";
+import type { Airing, Engine } from "./engine.ts";
 import { type KeyContext, copySelection, edit } from "./keys.ts";
 import { onLog } from "./log.ts";
 import { GONE, drawSplash, logoUnit } from "./logo.ts";
@@ -16,6 +16,7 @@ import { network } from "./net.ts";
 import { type Host, type Panel, createField, wrap } from "./drawer.ts";
 import { type Command, type PanelName, createPanels, describe } from "./panels.ts";
 import { freeName, fromLink, listExamples, listPatterns, metadata, savePattern, toLink } from "./patterns.ts";
+import { SLOT, gmt, isDue } from "./broadcast.ts";
 import { type Program, type Station, asStation, createProgram, createRadio, stationName, stations } from "./radio.ts";
 import { lookup } from "./reference.ts";
 import { startExport } from "./render.ts";
@@ -218,15 +219,16 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
   // --- playing ---------------------------------------------------------------
 
   /** With `fadeCycles`, what plays now is crossfaded into the code rather than cut off. */
-  async function evaluate(fadeCycles = 0): Promise<boolean> {
+  async function evaluate(fadeCycles = 0, air?: Airing): Promise<boolean> {
     completion = help = undefined;
     save();
-    if (engine.state.loading) {
+    // What is on the air needs no samples, and does not wait for anyone.
+    if (engine.state.loading && !air) {
       notify("Loading sounds…");
       await engine.ready;
     }
     const text = editor.code;
-    const good = await engine.evaluate(text, true, fadeCycles);
+    const good = await engine.evaluate(text, true, fadeCycles, air);
     evaluatedAt = clock;
     if (!good) return false;
     if (page.kind !== "example" && page.kind !== "song") rememberVersion(page.name, text);
@@ -254,13 +256,14 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
   /** Plays on by itself, each piece faded into the next. */
   const radio = createRadio<Program>({
     next: (after) => program(station(), after),
-    prepare: async (track) => !track.needs || engine.prepare(track.needs),
+    prepare: async (track) => !track.needs?.length || engine.prepare(track.needs),
     position: () => engine.position,
     cps: () => engine.fade?.cps ?? engine.cps,
     async play(track, fadeCycles) {
-      const { name, code } = track;
+      const { name, code, airs, cycles } = track;
+      if (airs !== undefined && !isDue(airs, Date.now())) return false;
       load(track.style ? { name, code, kind: "song" } : { name, code, path: track.path, kind: track.example ? "example" : "library" });
-      const good = await evaluate(fadeCycles);
+      const good = await evaluate(fadeCycles, airs === undefined ? undefined : { airs, cycles: cycles! });
       // With the code hidden, the line below the picture names the song all the time.
       if (good && !bare) notify(track.style ? `Radio: ${name}, ${stationName(track.style)}` : `Radio: ${name}`);
       return good;
@@ -281,15 +284,22 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     }
   }
 
+  function radioOff(): void {
+    radio.stop();
+    engine.release();
+  }
+
   function toggleRadio(): void {
     if (!radio.on) return startRadio();
-    radio.stop();
+    radioOff();
     notify("Radio off. This one plays on.");
   }
 
   function nextSong(): void {
     if (!radio.on) return startRadio();
     if (radio.changing) return;
+    const { airs } = radio.playing ?? {};
+    if (airs !== undefined && station() === "gmt") return notify(`Everyone hears this one. Next at ${gmt(airs + SLOT * 1000)} GMT`);
     notify("The next one is coming in");
     void radio.skip();
   }
@@ -313,9 +323,9 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
   /** The radio is for leaving alone: it goes off when the music stops or the code is touched. */
   function runRadio(): void {
     if (!radio.on || radio.changing) return;
-    if (!engine.state.playing) radio.stop();
+    if (!engine.state.playing) radioOff();
     else if (editor.code !== saved) {
-      radio.stop();
+      radioOff();
       notify("Radio off. This one is yours now.");
     } else void radio.tick();
   }
@@ -861,7 +871,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
       stage.text(right - speed.text.length, y, speed.text, theme.muted);
       if (x + speed.text.length > right) return;
     }
-    const hints = speed ? "" : radio.on ? "Alt+J next   Alt+R radio off   Ctrl+P all" : state.playing ? `Ctrl+S update   ${settings.keybindings === "emacs" ? "Ctrl+C" : "Ctrl+T"} stop   Ctrl+P all` : "Ctrl+S play   Ctrl+P all";
+    const hints = speed ? "" : radio.on ? `${radio.playing?.airs === undefined ? "Alt+J next   " : ""}Alt+R radio off   Ctrl+P all` : state.playing ? `Ctrl+S update   ${settings.keybindings === "emacs" ? "Ctrl+C" : "Ctrl+T"} stop   Ctrl+P all` : "Ctrl+S play   Ctrl+P all";
     const problem = state.error?.message ?? (message.error && message.until > performance.now() ? message.text : "");
     if (problem) {
       const lines = wrap(problem.replace(/\s+/g, " "), Math.max(20, Math.min(stage.columns - 4, 96))).slice(0, 3);
@@ -885,10 +895,11 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     const spinner = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[Math.floor(clock / 80) % 10];
     let x = stage.text(2, y, engine.state.playing ? "▶ " : `${spinner} `, theme.accent);
     x = stage.text(x, y, engine.state.playing ? page.name : "Tuning in", theme.fg, { right }) + 2;
-    if (engine.state.playing && playing?.style) x = stage.text(x, y, stationName(playing.style), theme.accent, { right }) + 2;
+    if (engine.state.playing && playing?.style) x = stage.text(x, y, playing.style === "gmt" ? `${gmt(Date.now(), true)} GMT  ${playing.meter}` : stationName(playing.style), theme.accent, { right }) + 2;
     if (said) stage.text(x, y, said.text, color, { right });
     else {
-      const hints = "n next   k keep   F8 picture   Any other key code";
+      const next = playing?.airs === undefined ? "n next" : `Next at ${gmt(playing.airs + SLOT * 1000)}`;
+      const hints = `${next}   k keep   F8 picture   Any other key code`;
       if (x + hints.length < right) stage.text(right - hints.length, y, hints, theme.muted);
     }
   }

@@ -65,14 +65,19 @@ Sliders in the code can be dragged with the mouse, and so can the scrollbar at t
 | Everything | goes round all the styles, in tempos and keys that go together |
 | Jazz, Bossa nova, Lo-fi, Deep house, Disco, Dub, Synthwave, Ambient | one style |
 | Your patterns | the examples and your own patterns, each once before any comes again, for about two minutes each |
+| GMT | the same song for everyone, at the same moment |
 
 **Alt+J** goes on to the next song without waiting for the end. **Keep this song**, in Ctrl+P, saves the one that plays as a pattern of yours; one that you change is saved like any other. The rest are gone once they are over.
 
 The next song is written and its sounds are loaded while the current one still plays. In the last bars the two play together while one gets quieter and the other louder, and the tempo glides from one to the other. Without a network only songs whose sounds have been loaded once can be played. If there is none, the current one goes round again.
 
+**GMT** (`turdel radio gmt`) plays the same bar in every terminal at the same time, and nothing is sent for that. A song begins every three minutes, counted in GMT. The number of those three minutes is what the song is written from, and the time that has passed since is the place at which you join it. It uses only synths, so it needs no downloads and no network, not even the first time. The time signature goes by the clock, too: 4/4 on the hour, 3/4 at three past, then 6/8, 5/4 and 7/8, and round again. Alt+J does not skip here, because everyone hears the same.
+
+How closely two terminals agree depends on their clocks. Computers that set theirs from the network are usually within a few hundredths of a second; one that is a minute wrong is a minute wrong here. Bluetooth headphones can add a delay that the system does not report. Both need the same version of turdel, as another one may write other songs.
+
 The songs are mastered: made clearer, wider and as loud as streamed music, without clipping. The line `// @mastered` in the code asks for it, live and in exports. Delete it to hear the plain mix, or add it to a pattern of your own. strudel.cc does not know it, so a song is quieter there.
 
-`turdel radio` begins with the radio on and only the picture, with the name of the song below it. `n` goes on to the next song, `k` keeps this one, F8 changes the picture, any other key shows the code, F12 hides it again, and Ctrl+C quits. `turdel radio lofi` picks a station for this once: `all`, `jazz`, `bossa`, `lofi`, `house`, `disco`, `dub`, `synthwave`, `ambient` or `patterns`. With `--plain`, or without a terminal, it only names the songs.
+`turdel radio` begins with the radio on and only the picture, with the name of the song below it. `n` goes on to the next song, `k` keeps this one, F8 changes the picture, any other key shows the code, F12 hides it again, and Ctrl+C quits. `turdel radio lofi` picks a station for this once: `all`, `jazz`, `bossa`, `lofi`, `house`, `disco`, `dub`, `synthwave`, `ambient`, `patterns` or `gmt`. With `--plain`, or without a terminal, it only names the songs.
 
 ## Looks
 

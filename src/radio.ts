@@ -1,6 +1,7 @@
 // The radio: one song after another, for as long as it is left alone. What
 // comes next, and when, is decided here. The songs are written by the
 // composer, and how one becomes the other is the engine's crossfade.
+import { onAir } from "./broadcast.ts";
 import { type Need, type Song, type StyleName, compose, styleNames } from "./composer.ts";
 import { STYLES } from "./styles.ts";
 
@@ -13,14 +14,16 @@ export interface Track {
   fade?: number;
   /** What has to be loaded before it can begin. */
   needs?: Need[];
+  /** When it is on the air, in milliseconds since 1970, if everyone hears it at the same time. */
+  airs?: number;
 }
 
 // --- stations ----------------------------------------------------------------
 
-/** All styles, one of them, or the player's own patterns and the examples. */
-export type Station = "all" | StyleName | "patterns";
-export const stations: Station[] = ["all", ...styleNames, "patterns"];
-export const stationName = (station: Station): string => (station === "all" ? "Everything" : station === "patterns" ? "Your patterns" : STYLES[station].title);
+/** All styles, one of them, the player's own patterns and the examples, or what everyone hears at the same time. */
+export type Station = "all" | StyleName | "patterns" | "gmt";
+export const stations: Station[] = ["all", ...styleNames, "patterns", "gmt"];
+export const stationName = (station: Station): string => (station === "all" ? "Everything" : station === "patterns" ? "Your patterns" : station === "gmt" ? "GMT" : STYLES[station].title);
 export const asStation = (name: string): Station | undefined => stations.find((station) => station === name);
 
 /** What the radio plays: a song of the composer's, or a pattern somebody saved. */
@@ -34,12 +37,13 @@ const REST = 2;
 const CHOICES = 3;
 
 /** Picks what plays on a station. Each song goes with the one before it, in key and in tempo. */
-export function createProgram(patterns: () => Program[], random: () => number = Math.random) {
+export function createProgram(patterns: () => Program[], random: () => number = Math.random, now: () => number = Date.now) {
   const deal = createBag(patterns, random);
   const pick = <V>(choices: V[]): V => choices[Math.floor(random() * choices.length)];
   /** The styles, from the one heard last to the one not heard for the longest. */
   let heard = [...styleNames].sort(() => random() - 0.5);
   return (station: Station, after?: Program): Program | undefined => {
+    if (station === "gmt") return onAir(now(), after);
     if (station === "patterns") return deal(after?.name);
     const before = after?.style ? after : undefined;
     let style = station as StyleName;
@@ -93,6 +97,8 @@ export interface RadioHooks<T extends Track> {
 export const FADE = 4;
 /** Seconds that a track without a length stays. */
 const STAY = 120;
+/** Cycles before its beginning in which a track can be put on. Further back only a clock that was set back can bring it. */
+const LEAD = 8;
 /** How often something else is tried when a track cannot be loaded or played. */
 const TRIES = 12;
 
@@ -131,7 +137,8 @@ export function createRadio<T extends Track>({ next, prepare = async () => true,
         playing = track;
         // Whole phrases of four, so that a pattern that goes round is left where it began.
         const length = track.cycles ?? Math.max(2, Math.round((STAY * cps()) / 4)) * 4;
-        until = length - (track.fade ?? FADE);
+        // What is on the air is not faded: it is over before the next one is put on.
+        until = track.airs === undefined ? length - (track.fade ?? FADE) : length + 1;
         coming = choose();
         return true;
       }
@@ -175,7 +182,7 @@ export function createRadio<T extends Track>({ next, prepare = async () => true,
     /** To be called often: changes the track when it comes to its end. */
     async tick(): Promise<void> {
       // The fade begins with the next whole cycle, so ask for it during the one before.
-      if (!on || changing || position() <= until - 1) return;
+      if (!on || changing || (position() <= until - 1 && position() > -LEAD)) return;
       // Without a next one this goes round once more; the network may be back by then.
       if (!(await change())) until = Math.ceil(position()) + 4 * FADE;
     },

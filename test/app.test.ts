@@ -318,6 +318,44 @@ test("a song of the radio's leaves nothing behind unless it is kept or changed",
   }
 });
 
+test("what everyone hears is joined by the clock and cannot be skipped", async () => {
+  const { app, tui, text, frames } = start('$: s("sine*4")');
+  changeSetting("station", "gmt");
+  try {
+    tui.press("alt+r");
+    for (let tries = 0; tries < 200 && (!app.radio.on || app.radio.changing); tries++) await wait(10);
+    frames();
+    const { airs, name } = app.radio.playing!;
+    assert.equal(airs! % 180_000, 0);
+    assert.match(app.editor.code, /on the air at \d\d:\d\d GMT/);
+    assert.match(text(), /radio: GMT/);
+    const due = ((Date.now() - airs!) / 1000) * engine.cps;
+    assert.ok(Math.abs(engine.position - due) < 0.5, `${engine.position} instead of ${due}`);
+
+    tui.press("alt+j");
+    frames(2);
+    assert.match(text(), /Everyone hears this one\. Next at \d\d:\d\d GMT/);
+    assert.equal(app.radio.playing!.name, name);
+
+    tui.press("alt+r");
+    frames(2);
+    assert.equal(app.radio.on, false);
+    assert.equal(engine.state.playing, true);
+
+    engine.stop();
+    const alone = createApp({ engine, page: { name: "radio", code: "", kind: "song" }, quit: () => {}, tuned: "gmt" });
+    const screen = createTestApp({ columns: 110, rows: 32, view: alone.view, keys: alone.keys, mouse: true, fps: 30 });
+    for (let tries = 0; tries < 200 && (!alone.radio.on || alone.radio.changing); tries++) await wait(10);
+    screen.advance(33);
+    assert.match(screen.screen().at(-1)!, /\d\d:\d\d:\d\d GMT  \d\/\d .*Next at \d\d:\d\d   k keep/);
+    alone.radio.stop();
+  } finally {
+    app.radio.stop();
+    engine.stop();
+    changeSetting("station", "all");
+  }
+});
+
 test("begins as a radio, with the picture and the name of the song", async () => {
   const { prepare } = engine;
   const sounds = engine.webaudio.soundMap.get();
