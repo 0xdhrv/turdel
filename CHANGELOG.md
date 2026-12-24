@@ -2,6 +2,10 @@
 
 Changes to the `turdel-sounds` npm package. The website is released on its own and has no versions.
 
+## Unreleased
+
+- Fourteen more backdrops: `belt`, `dough`, `sugar`, `pretzel`, `pie`, `waffle`, `coffee`, `candles`, `whisk`, `honeycomb`, `donuts`, `macarons`, `gingerbread` and `bundt`. F8 goes through them all.
+
 ## 0.2.1 (2026-12-23)
 
 - A soundfont recording that cannot be decoded, such as `gm_vibraphone` from note 86 up, no longer ends turdel. It names the sound and plays the other notes.

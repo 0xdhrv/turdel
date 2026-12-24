@@ -32,7 +32,7 @@ word in the code sounds, it lights up in that color.
 - **Find things:** search and hear every sound, and look up 568 functions with examples.
 - **Your editor, if you like:** open a file, save it somewhere else, and the music follows. Vim and
   Emacs keys are built in.
-- **Looks:** 58 themes, 6 backdrops and 4 pixel styles.
+- **Looks:** 58 themes, 20 backdrops and 4 pixel styles.
 - **Ways out:** export a WAV, or print a strudel.cc link with the code inside.
 
 Try it in the browser at [turdel.dhrv.pw](https://turdel.dhrv.pw).

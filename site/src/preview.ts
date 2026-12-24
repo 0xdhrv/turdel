@@ -13,7 +13,7 @@ const ROWS = 24;
 /** The app draws its picture at most this often, too. */
 const FRAME = 1000 / 30;
 
-export const BACKDROPS = ["roll", "layers", "sprinkles", "oven", "biscuits", "scope", "none"];
+export const BACKDROPS = ["roll", "layers", "sprinkles", "oven", "biscuits", "belt", "dough", "sugar", "pretzel", "pie", "waffle", "coffee", "candles", "whisk", "honeycomb", "donuts", "macarons", "gingerbread", "bundt", "scope", "none"];
 
 export function createPreview(term: HTMLElement) {
   const find = <T extends HTMLElement>(selector: string) => term.querySelector<T>(selector)!;

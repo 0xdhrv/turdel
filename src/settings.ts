@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { home, settingsFile } from "./paths.ts";
 
 export type Keybindings = "default" | "vim" | "emacs";
-export const backdrops = ["roll", "layers", "sprinkles", "oven", "biscuits", "scope", "none"] as const;
+export const backdrops = ["roll", "layers", "sprinkles", "oven", "biscuits", "belt", "dough", "sugar", "pretzel", "pie", "waffle", "coffee", "candles", "whisk", "honeycomb", "donuts", "macarons", "gingerbread", "bundt", "scope", "none"] as const;
 export type Backdrop = (typeof backdrops)[number];
 export const pixelStyles = ["quadrant", "half", "dots", "shades"] as const;
 export type Pixels = (typeof pixelStyles)[number];

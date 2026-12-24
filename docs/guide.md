@@ -91,6 +91,20 @@ It starts with the logo: a piano roll that is rolled up into a strudel. Any key 
 - `sprinkles`: every note throws a handful in its color
 - `oven`: the spectrum as fire, low notes at the left
 - `biscuits`: a clock face for every sound, good for seeing polyrhythms
+- `belt`: the notes ride past the oven door, high ones above low ones
+- `dough`: a lump for every sound, which swells when it is played and sticks to its neighbors
+- `sugar`: sugar on a plate that the tune shakes into figures, finer ones for higher notes
+- `pretzel`: one cycle as a knotted rope that trembles with the sound
+- `pie`: a slice for each of the twelve notes, by fifths, so that a chord lifts out slices close to each other. With drums only, a slice for every sound
+- `waffle`: the cycle as a grid of steps, a row for every sound, good for seeing drum patterns
+- `coffee`: every note is a drop of cream in a cup that is slowly stirred, further out the higher it is
+- `candles`: a candle on the cake for every sound, while the icing runs down with the spectrum
+- `whisk`: the wave against itself, so that a clean tone is a loop and a chord a tangle
+- `honeycomb`: a cell for every note, with fifths beside each other and thirds below, so that a chord is a triangle of honey
+- `donuts`: every note floats up through hot oil, larger the longer it is, low ones at the left
+- `macarons`: every note lands on the pile of its sound, further right the higher it is. A new cycle clears the plates
+- `gingerbread`: a house for every sound, where a note lights a window, higher up the higher it is
+- `bundt`: the spectrum bent around a ring, whose ridges move outward as time passes
 - `scope`: the wave, large
 - `none`
 
