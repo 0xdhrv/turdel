@@ -88,7 +88,7 @@ It starts with the logo: a piano roll that is rolled up into a strudel. Any key 
 
 - `roll`: the pattern as a strudel, one turn per cycle
 - `layers`: the sound as a stack of thin sheets, the newest in front
-- `sprinkles`: every note throws a handful in its color
+- `sprinkles`: every note throws a handful in its color, low ones at the left and high ones at the right
 - `oven`: the spectrum as fire, low notes at the left
 - `biscuits`: a clock face for every sound, good for seeing polyrhythms
 - `belt`: the notes ride past the oven door, high ones above low ones

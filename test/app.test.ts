@@ -11,7 +11,7 @@ const { createEngine } = await import("../src/engine.ts");
 const { createApp } = await import("../src/app.ts");
 const { captureConsole } = await import("../src/log.ts");
 const { backdrops, changeSetting, pixelStyles, settings } = await import("../src/settings.ts");
-const { pitchOf } = await import("../src/backdrops.ts");
+const { createBackdrops, pitchOf } = await import("../src/backdrops.ts");
 const { savePattern, toLink } = await import("../src/patterns.ts");
 
 const restore = captureConsole();
@@ -119,6 +119,26 @@ test("knows how high a note is, however the pattern names it", () => {
   const pitches = [{ note: 60 }, { note: "C4" }, { note: "eb3" }, { note: "f#2" }, { note: "Bb-1" }, { note: "c" }, { freq: 440 }].map((value) => pitchOf({ value }));
   assert.deepEqual(pitches, [60, 60, 51, 42, 10, 48, 69]);
   for (const value of [{ s: "bd" }, { note: "bd" }, "c3", undefined]) assert.equal(pitchOf({ value }), undefined);
+});
+
+test("throws sprinkles for low notes left and for high ones right, however they are named", () => {
+  const theme: any = { bg: [0, 0, 0], fg: [255, 255, 255] };
+  const roll: any = { layers: ["sound"], colorOf: () => theme.fg };
+  /** Where the sprinkles of one note start, in a picture 100 wide. */
+  const thrown = (value: object) => {
+    const { sprinkles } = createBackdrops();
+    const starts: number[] = [];
+    let from = 0;
+    const context = { beginPath() {}, stroke() {}, moveTo: (x: number) => (from = x), lineTo: (x: number) => starts.push((from + x) / 2) };
+    const haps = [{ value: { s: "sound", ...value }, whole: { begin: 0.25, end: 0.5 }, endClipped: 0.5 }];
+    const engine: any = { haps, time: 0, state: { playing: true } };
+    for (engine.time of [0, 0.3]) sprinkles({ context, engine, theme, roll, width: 100, height: 100, clock: 0 });
+    assert.ok(starts.length > 0);
+    return Math.round(starts[0]);
+  };
+  const places = [{ note: "c2" }, { note: "c4" }, { note: "c6" }].map(thrown);
+  assert.deepEqual(places, [{ note: 36 }, { note: 60 }, { note: 84 }].map(thrown));
+  assert.ok(places[0] < places[1] && places[1] < places[2], String(places));
 });
 
 test("tries themes, and keeps one only on Enter", async () => {

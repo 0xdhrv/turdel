@@ -108,9 +108,10 @@ function createSprinkles(): Draw {
     for (const hap of engine.haps) {
       const begin = spanOf(hap).begin;
       if (!(begin > heard && begin <= now)) continue;
-      const lane = roll.layers.indexOf(layerOf(hap));
-      const note = typeof hap.value?.note === "number" ? (hap.value.note - 24) / 72 : (lane + 0.5) / Math.max(1, roll.layers.length);
-      const x = width * (0.36 + 0.56 * Math.min(1, Math.max(0, note)));
+      const pitch = pitchOf(hap);
+      // A sound without a note falls at the place of its layer.
+      const across = pitch === undefined ? (roll.layers.indexOf(layerOf(hap)) + 0.5) / Math.max(1, roll.layers.length) : (pitch - 24) / 72;
+      const x = width * (0.36 + 0.56 * Math.min(1, Math.max(0, across)));
       const color = roll.colorOf(hap, theme);
       const count = Math.round(4 + loudnessOf(hap) * 7);
       for (let each = 0; each < count; each++) {

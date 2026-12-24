@@ -5,6 +5,7 @@ Changes to the `turdel-sounds` npm package. The website is released on its own a
 ## Unreleased
 
 - Fourteen more backdrops: `belt`, `dough`, `sugar`, `pretzel`, `pie`, `waffle`, `coffee`, `candles`, `whisk`, `honeycomb`, `donuts`, `macarons`, `gingerbread` and `bundt`. F8 goes through them all.
+- The `sprinkles` backdrop throws low notes left and high notes right however a pattern names them. It used to do so only for note numbers, not for names such as `c3`.
 
 ## 0.2.1 (2026-12-23)
 
