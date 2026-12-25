@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { after, test } from "node:test";
-import { METERS, SLOT, TAIL, broadcast, gmt, isDue, onAir } from "../src/broadcast.ts";
+import { METERS, SLOT, TAIL, TIMETABLE, broadcast, gmt, isDue, onAir } from "../src/broadcast.ts";
 import { createEngine } from "../src/engine.ts";
-import { captureConsole } from "../src/log.ts";
+import { styleNames } from "../src/composer.ts";
+import { captureConsole, clearLog, entries } from "../src/log.ts";
 import { type Program, createProgram, createRadio } from "../src/radio.ts";
 
 const restore = captureConsole();
@@ -24,7 +25,7 @@ const first = noon / 1000 / SLOT;
 test("the program is the one that everybody else has", () => {
   // A change here means that listeners with this version no longer hear what those with an older one do. Say so in the changelog.
   const program = Array.from({ length: 40 }, (_, index) => broadcast(first + index).code).join("");
-  assert.equal(createHash("sha256").update(program).digest("hex").slice(0, 16), "ba22fb2e63703b72");
+  assert.equal(createHash("sha256").update(program).digest("hex").slice(0, 16), "49d03e23ed9adc1c");
 });
 
 test("a song begins at every full hour, and the clock tells the time signature", () => {
@@ -34,8 +35,16 @@ test("a song begins at every full hour, and the clock tells the time signature",
     ["12:00 4/4", "12:03 3/4", "12:06 6/8", "12:09 5/4", "12:12 7/8", "12:15 4/4"],
   );
   assert.equal(broadcast(first + 3600 / SLOT).meter, "4/4");
-  for (const meter of METERS) for (const grids of [meter.kick, meter.snare, meter.hat, meter.chords, meter.arp, meter.tune]) for (const grid of grids) assert.equal(grid.length, meter.steps, `${meter.name}: ${grid}`);
-  for (const meter of METERS) for (const figure of meter.bass) assert.equal(figure.split(" ").reduce((all, note) => all + Number(note.split("@")[1]), 0), meter.steps, `${meter.name}: ${figure}`);
+  for (const { name, steps, bass, jumpy, restless, ...grids } of METERS) for (const grid of Object.values(grids).flat()) assert.equal(grid.length, steps, `${name}: ${grid}`);
+  for (const meter of METERS) for (const figure of [...meter.bass, ...meter.jumpy, ...meter.restless]) assert.equal(figure.split(" ").reduce((all, note) => all + Number(note.split("@")[1] ?? 1), 0), meter.steps, `${meter.name}: ${figure}`);
+});
+
+test("every genre has its turn, and none comes twice in a row", () => {
+  const all = TIMETABLE.flat();
+  all.forEach((genre, index) => assert.notEqual(genre, all[(index + 1) % all.length], `${genre} at ${index}`));
+  assert.deepEqual([...new Set(all)].sort(), [...styleNames].sort());
+  assert.ok(TIMETABLE.every((row) => row.length === METERS.length));
+  assert.equal(broadcast(first).genre, broadcast(first + all.length).genre, "the timetable comes round");
 });
 
 test("whoever asks gets the song of that moment, and the one after it when that plays already", () => {
@@ -51,18 +60,27 @@ test("whoever asks gets the song of that moment, and the one after it when that 
 
 test("every song fills its slot with synths alone, and never falls silent", async () => {
   const synths = new Set(engine.sounds().filter((sound) => sound.group === "synths").map((sound) => sound.name));
-  for (let slot = first; slot < first + 20; slot++) {
+  for (let slot = first; slot < first + TIMETABLE.flat().length; slot++) {
     const song = broadcast(slot);
-    const about = `${song.meter}: ${song.name}`;
+    const about = `${song.genre} in ${song.meter}: ${song.name}`;
     assert.equal(await engine.evaluate(song.code, false), true, `${about}: ${engine.state.error?.message}`);
     assert.ok(Math.abs(song.cycles / engine.cps - (SLOT - TAIL)) < 1e-9, about);
-    assert.ok(song.bpm > 75 && song.bpm < 135, `${about} has ${song.bpm} beats per minute`);
+    assert.ok(song.bpm > 52 && song.bpm < 190, `${about} has ${song.bpm} beats per minute`);
     const all = engine.state.pattern.queryArc(0, song.cycles).filter((hap: any) => hap.hasOnset());
     const sounding = new Set<number>();
+    const rooms = new Map<string, string>();
     for (const { value, whole } of all) {
       assert.ok(synths.has(value.s) && value.bank === undefined, `${about}: ${value.s} would have to be downloaded`);
       for (const [key, each] of Object.entries(value)) assert.ok(typeof each !== "number" || Number.isFinite(each), `${about}: ${key} is ${each}`);
       sounding.add(Math.floor(Number(whole.begin)));
+      // Another reverb or echo on a channel would cut off the one that rings.
+      for (const [send, ...settings] of [["room", "roomsize", "roomlp"], ["delay", "delaytime", "delayfeedback"]]) {
+        if (!value[send]) continue;
+        const place = `${value.orbit ?? 1} ${send}`;
+        const now = settings.map((key) => value[key]).join();
+        assert.equal(rooms.get(place) ?? now, now, `${about}: the ${send} of orbit ${value.orbit} changes`);
+        rooms.set(place, now);
+      }
     }
     for (let bar = 0; bar < song.cycles; bar++) assert.ok(sounding.has(bar), `${about} is silent in bar ${bar}`);
   }
@@ -102,6 +120,16 @@ test("is joined where it is by the clock, and stays there when the clock is set"
 
   engine.release();
   assert.equal(engine.cps, 2);
+  engine.stop();
+});
+
+test("whoever joins hears no complaint about a channel that has not sounded yet", async () => {
+  clearLog();
+  const code = `setcps(2)\nstack(s("sine*4").duckorbit(2).orbit(1), s("sine").orbit(2).mask("<0!90 1!10>"))`;
+  assert.equal(await engine.evaluate(code, true, 0, { airs: Date.now() - 5000, cycles: 100 }), true);
+  await sleep(700);
+  assert.ok(engine.position > 5);
+  assert.deepEqual(entries.filter(({ kind }) => kind === "error").map(({ message }) => message), []);
   engine.stop();
 });
 

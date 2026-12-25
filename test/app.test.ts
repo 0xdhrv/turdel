@@ -334,7 +334,7 @@ test("what everyone hears is joined by the clock and cannot be skipped", async (
 
     tui.press("alt+j");
     frames(2);
-    assert.match(text(), /Everyone hears this one\. Next at \d\d:\d\d GMT/);
+    assert.match(text(), /Same for everyone, next at \d\d:\d\d GMT/);
     assert.equal(app.radio.playing!.name, name);
 
     tui.press("alt+r");
@@ -347,7 +347,7 @@ test("what everyone hears is joined by the clock and cannot be skipped", async (
     const screen = createTestApp({ columns: 110, rows: 32, view: alone.view, keys: alone.keys, mouse: true, fps: 30 });
     for (let tries = 0; tries < 200 && (!alone.radio.on || alone.radio.changing); tries++) await wait(10);
     screen.advance(33);
-    assert.match(screen.screen().at(-1)!, /\d\d:\d\d:\d\d GMT  \d\/\d .*Next at \d\d:\d\d   k keep/);
+    assert.match(screen.screen().at(-1)!, /\d\d:\d\d:\d\d GMT  \S.* in \d\/\d .*Next at \d\d:\d\d   k keep/);
     alone.radio.stop();
   } finally {
     app.radio.stop();
@@ -395,6 +395,30 @@ test("begins as a radio, with the picture and the name of the song", async () =>
     assert.ok(!last().includes(first));
     assert.match(last(), /Deep house/);
 
+    const slide = () => {
+      for (let frame = 0; frame < 20; frame++) tui.advance(33);
+    };
+    tui.press("ctrl+k");
+    slide();
+    assert.match(tui.screen().join("\n"), /Radio stations/);
+    assert.match(tui.screen().join("\n"), /Deep house +on/, "it begins at the one that plays");
+    assert.ok(!tui.screen().join("").includes("setcpm"), "the code stays hidden");
+    tui.type("dance");
+    tui.advance(33);
+    assert.match(tui.screen().join("\n"), /▌ Dance$/m, "the whole name comes before Dancehall");
+    tui.press("enter");
+    await settle(() => app.radio.playing?.style === "dance" && !app.radio.changing);
+    slide();
+    assert.equal(app.radio.playing?.style, "dance");
+    assert.equal(settings.station, "dance");
+    assert.doesNotMatch(tui.screen().join("\n"), /Radio stations|setcpm/, "back to the picture alone");
+    tui.press("ctrl+k");
+    slide();
+    tui.press("escape");
+    await wait(30);
+    slide();
+    assert.doesNotMatch(tui.screen().join("\n"), /Radio stations|setcpm/, "Escape closes it, not the picture");
+
     tui.press("x");
     tui.advance(33);
     assert.match(tui.screen().join("\n"), /@by turdel radio/, "any other key shows the code");
@@ -407,6 +431,7 @@ test("begins as a radio, with the picture and the name of the song", async () =>
     engine.webaudio.soundMap.set(sounds);
     app.radio.stop();
     engine.stop();
+    changeSetting("station", "all");
   }
 });
 

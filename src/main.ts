@@ -20,11 +20,20 @@ Usage
   turdel import <file.json>   add patterns exported from strudel.cc
   turdel backup <file.json>   write all patterns in strudel.cc's format
   turdel osc                  run the bridge that .osc() needs for SuperDirt
+  turdel completion <shell>   print what zsh, bash or fish needs to complete commands
+                              and stations with Tab
 
 A pattern is a file, the name of a saved pattern or example, a strudel.cc link,
-or - to read the code from standard input. A station is all, jazz, bossa, lofi,
-house, disco, dub, synthwave, ambient, patterns: the examples and your own, or
-gmt: what everyone hears at the same time, by the clock and without a network.
+or - to read the code from standard input. A station is all, jazz, blues, soul,
+gospel, rnb, funk, hiphop, triphop, trap, drill, phonk, lofi, vaporwave, rock,
+country, bossa, samba, salsa, cumbia, tango, afrobeat, reggae, ska, dancehall,
+reggaeton, dub, disco, spacedisco, italodisco, citypop, house, classichouse,
+acidhouse, emotional, techhouse, frenchhouse, progressive, afrohouse, amapiano,
+tropical, dance, edm, hardstyle, techno, melodictechno, trance, psytrance,
+electro, breakbeat, garage, jerseyclub, footwork, dubstep, futurebass, jungle,
+dnb, synthwave, chiptune, ambient, space, patterns: the examples and your own,
+or gmt: what everyone hears at the same time, by the clock and without a
+network.
 
 Options
   -s, --samples <folder>      add a folder of sounds; repeat for more
@@ -163,7 +172,7 @@ async function radio(wanted: string | undefined, folders: string[], silent: bool
       const { airs, cycles } = track;
       if (airs !== undefined && !isDue(airs, Date.now())) return false;
       const good = await engine.evaluate(track.code, true, fadeCycles, airs === undefined ? undefined : { airs, cycles: cycles! });
-      if (good && track.style === "gmt") say(`${gmt(track.airs!)} GMT  ${track.name}, ${track.meter}`);
+      if (good && track.style === "gmt") say(`${gmt(track.airs!)} GMT  ${track.name}, ${track.genre} in ${track.meter}`);
       else if (good) say(track.style ? `Playing ${track.name}, ${stationName(track.style)}` : `Playing ${track.name}`);
       return good;
     },
@@ -259,6 +268,12 @@ async function main(): Promise<void> {
     case "osc":
       process.argv.length = 2;
       return void (await import("@strudel/osc/server.js" as string));
+    case "completion": {
+      const { completionScript, shells } = await import("./shell.ts");
+      const script = completionScript(needed(`a shell: ${shells.join(", ")}`));
+      if (!script) throw new Complaint(`There is no completion for ${argument}, only for ${shells.join(", ")}`);
+      return void process.stdout.write(script);
+    }
     default: {
       const last = settings.lastPattern;
       const known = [...listPatterns(), ...listExamples()];

@@ -6,6 +6,7 @@
 // one: 1 is the drums, 2 the chords, 3 the tune, 4 the bass, 5 what lies
 // behind it all. The chords come before the drums in the code: a kick can only
 // duck a channel that has been opened.
+import { acidhouse, afrobeat, afrohouse, amapiano, blues, breakbeat, chiptune, citypop, classichouse, country, cumbia, dance, dancehall, dnb, drill, dubstep, edm, electro, emotional, footwork, frenchhouse, futurebass, garage, gospel, hardstyle, hiphop, italodisco, jerseyclub, jungle, melodictechno, phonk, progressive, psytrance, reggae, reggaeton, rock, salsa, samba, ska, soul, space, spacedisco, tango, techhouse, techno, trance, trap, triphop, tropical, vaporwave } from "./bands.ts";
 import type { Kit, Style, Writer } from "./composer.ts";
 import { bassFigure, walkingBass, writeBars, writeGrid, writeTune } from "./theory.ts";
 
@@ -525,4 +526,130 @@ const ambient: Style = {
   },
 };
 
-export const STYLES = { jazz, bossa, lofi, house, disco, dub, synthwave, ambient };
+const rnb: Style = {
+  title: "R&B",
+  trim: -0.5,
+  bpm: [66, 90],
+  minor: 0.6,
+  fade: 4,
+  major: {
+    theme: ["IV^9 | IIIm7 | VIm9 | I9", "IIm9 | IIIm7 | IV^9 | V9sus", "I^9 | IIIm7 | IV^9 | IVm6", "IV^9 | III7b13 | VIm9 | Vm9"],
+    bridge: ["IIm9 | V13 | IIIm7 | VI7b13", "IVm9 | bVII13 | IIIm7 | VIm9", "bVI^9 | bVII13 | I^9 | I^9"],
+  },
+  changes: {
+    theme: ["Im9 | IVm9 | bVI^9 | V7b13", "bVI^9 | Vm7 | Im9 | bIII^9", "IVm9 | Vm7 | Im9 | Im9", "Im9 | bIII^9 | IVm9 | bVII13"],
+    bridge: ["bVI^9 | bVII13 | Im9 | bIII^9", "IVm9 | V7b13 | Im9 | bVII13", "bII^9 | bII^9 | IVm9 | V7b13"],
+  },
+  forms: ["intro groove theme bridge theme solo break theme outro", "intro theme groove theme bridge theme solo theme outro", "groove theme theme bridge break theme solo theme outro"],
+  write(song) {
+    const { chance, key } = song;
+    const kit = chance.pick<Kit>([
+      { bank: "RolandTR808", bd: chance.pick([1, 4]), cp: 0, hh: 0, oh: 0, rim: 0 },
+      { bank: "AkaiMPC60", bd: 0, sd: chance.pick([1, 2]), hh: 0, oh: 0, rim: 0 },
+      { bank: "EmuSP12", bd: chance.pick([0, 4, 5]), sd: chance.pick([0, 1, 2]), hh: 0, oh: 0, rim: 0 },
+    ]);
+    const back = kit.sd === undefined ? "cp" : "sd";
+    const [lead, other] = chance.some(
+      [
+        { sound: "saxello_vib", low: 53, high: 74, loud: -21 },
+        { sound: "gm_electric_guitar_jazz", low: 57, high: 76, loud: -20 },
+        { sound: "gm_electric_guitar_clean", low: 57, high: 76, loud: -21 },
+        { sound: "gm_flute", low: 65, high: 81, loud: -23 },
+        { sound: "gm_voice_oohs", low: 60, high: 77, loud: -21 },
+        { sound: "gm_soprano_sax", low: 60, high: 78, loud: -23 },
+      ],
+      2,
+    );
+    const swing = `.swingBy(${chance.pick([0.1, 0.16, 0.22])}, 8)`;
+    song.part("keys", undefined, [
+      comp(song, chance.pick([["x.........x.....", HELD], ["x..x......x.....", "x.........x..x.."], ["x.....x.........", "..x...x...x....."]]), chance.pick(["c5", "e5"])),
+      `${song.player(chance.pick(["gm_epiano1", "gm_epiano2", "fmpiano"]), -25, 45, 77)}.velocity(rand.range(.8, 1)).attack(.006).release(.3)`,
+      `.hpf(140).lpf(${chance.pick([3800, 4800])})${swing}.orbit(2).room(.3).roomsize(3).roomlp(5000)`,
+    ]);
+    song.part("pad", ["bridge", "break", "theme"], [`chord(changes).anchor("g5").voicing()`, `${song.player(chance.pick(["gm_synth_strings_1", "gm_choir_aahs", "gm_pad_halo"]), -38, 50, 82)}.attack(.4).release(.6)`, `${WIDE}.hpf(300).lpf(3600).orbit(5).room(.5).roomsize(5).roomlp(5000)`]);
+    const line = { rhythms: ["x.xx..x...x.....", "..x.x.xx..x.....", "x...x..x.x......", "......x.x.xxx...", "x..x..x...x.x...", "....x.x.xx..x..."], plans: ["A.B.A.C.", "AB.CAB.D", "ABA.ABC.", "A.BCA.D."], most: 8, slides: 0.3 };
+    const echo = ".orbit(3).room(.35).roomsize(3.5).roomlp(5500).delay(.2).delayfeedback(.35)";
+    song.part("tune", ["theme", "bridge"], [`note(${song.both((bars) => writeTune(bars, key, chance, { ...line, low: lead.low, high: lead.high }))}).clip(.96)`, `${song.player(lead.sound, lead.loud, lead.low, lead.high)}.velocity(rand.range(.75, 1)).release(.18)${swing}`, `${echo}.pan(.56)`]);
+    song.part("solo", ["solo"], [`note(${writeBars(writeTune(song.theme, key, chance, { ...line, low: other.low, high: other.high, most: 5, slides: 0.45 }))}).clip(.96)`, `${song.player(other.sound, other.loud, other.low, other.high)}.velocity(rand.range(.75, 1)).release(.18)${swing}`, `${echo}.pan(.44)`]);
+    song.part("bass", ["groove", "theme", "bridge", "solo", "outro"], [
+      `note(${song.both((bars) => bassFigure(bars, chance.some(["r@7 r r@2 ~@2 5@2 a@2", "r@6 ~ o r@4 7@2 a@2", "r@3 r@7 5@2 o@2 a@2", "r@10 ~@2 r@2 a@2"], 2), key, chance))}).clip(.95)`,
+      `${song.player(chance.pick(["gm_electric_bass_finger", "gm_fretless_bass", "gm_synth_bass_1", "sine"]), -17.5, 28, 51)}.attack(.005).release(.08).lpf(800)${swing}.orbit(4)`,
+    ]);
+    const kick = chance.pick([["x......x..x.....", "x..x...x..x....."], ["x.....xx........", "x.....x..xx....."], ["x..x......xx....", "x..x......x..x.."]]);
+    song.drums(
+      "drums",
+      ["groove", "theme", "bridge", "solo"],
+      [
+        song.drum(kit, "bd", kick, -17, song.duck([{ orbit: 2, attack: 0.16, depth: 0.3 }])),
+        song.drum(kit, back, ["....x.......x..."], -20.5, ".late(.006)"),
+        song.drum(kit, "hh", chance.pick([["x.x.x.xxx.x.x.x.", "x.x.x.x.x.x.xxxx"], ["xxx.xxx.xxx.xxxx"], ["x.x.x.x.x.xxx.x."]]), -29, ".velocity(rand.range(.45, 1)).pan(.56)"),
+        song.drum(kit, "oh", ["................", "..............x."], -30, ".clip(.5)"),
+        song.drum(kit, "rim", chance.pick([["...x......x....."], [".......x......x."]]), -30, ".pan(.36)"),
+      ],
+      [`.bank("${kit.bank}")${swing}`, ".orbit(1).room(.16).roomsize(1.8).roomlp(5500)"],
+    );
+  },
+};
+
+const funk: Style = {
+  title: "Funk",
+  bpm: [94, 112],
+  minor: 0.75,
+  fade: 4,
+  major: {
+    theme: ["I9 | I9 | IV9 | I9", "I13 | IV13", "I9 | bVII9 | IV9 | I9"],
+    bridge: ["IV9 | IV9 | I13 | I13", "IIm9 | V13 | IIm9 | V9sus", "bVI^9 | bVII13 | I9 | I9"],
+  },
+  changes: {
+    theme: ["Im9 | IV13", "Im7 | Im7 | IV9 | IV9", "Im9 | Im9 | bVII13 | IV13", "Im9 | bIII^9 | IV13 | Im9"],
+    bridge: ["bVI^9 | bVII13 | Im9 | Im9", "IVm9 | bVII13 | bIII^9 | V7b13", "IV9 | IV9 | bVI^9 | V7b13"],
+  },
+  forms: ["intro groove theme theme bridge groove solo break theme outro", "groove theme bridge theme solo solo break groove theme outro", "intro groove theme bridge theme break solo theme groove outro"],
+  write(song) {
+    const { chance, key } = song;
+    const kit = chance.pick<Kit>([
+      { bank: "LinnDrum", bd: 0, sd: chance.pick([0, 1]), hh: chance.pick([0, 1]), oh: 0, tb: 0, cr: 0 },
+      { bank: "AlesisSR16", bd: chance.pick([0, 4]), sd: chance.pick([1, 5]), hh: 0, oh: 0, tb: 0, cr: 0 },
+      { bank: "OberheimDMX", bd: 0, sd: chance.pick([0, 1]), hh: 0, oh: 0, tb: 0, cr: 0 },
+    ]);
+    const lead = chance.pick([
+      { sound: "gm_brass_section", low: 58, high: 76, loud: -20 },
+      { sound: "gm_muted_trumpet", low: 60, high: 79, loud: -20.5 },
+      { sound: "saxello_vib", low: 55, high: 74, loud: -20 },
+      { sound: "gm_trombone", low: 50, high: 68, loud: -20 },
+    ]);
+    song.part("keys", undefined, [
+      comp(song, chance.pick([["x..x......x..x..", "x..x..x........."], ["..x..x....x....x"], ["x.....xx..x....."]]), "c5"),
+      `.clip(.5)${song.player(chance.pick(["gm_drawbar_organ", "gm_epiano1", "gm_percussive_organ"]), -27, 45, 77)}.velocity(rand.range(.75, 1)).release(.05)`,
+      ".hpf(220).orbit(2).room(.15).roomsize(2).roomlp(6000).pan(.36)",
+    ]);
+    song.part("clav", ["groove", "theme", "solo", "bridge"], [
+      comp(song, chance.pick([["x.xx..xx.xx..xx.", "x.xx..xx.x..x.xx"], ["..xx..x...xx.xx."], ["xx..xx.x..x.xx.x"]]), "g5"),
+      `.clip(.3)${song.player(chance.pick(["gm_clavinet", "gm_electric_guitar_muted", "gm_electric_guitar_clean"]), -26.5, 52, 82)}.velocity(rand.range(.5, 1)).release(.02)`,
+      ".hpf(400).orbit(2).room(.15).roomsize(2).roomlp(6000).pan(.66)",
+    ]);
+    const line = { low: lead.low, high: lead.high, rhythms: ["x.x..xx.........", "..x.xx.x........", "x..x..x.x.x.....", "........x.xx..x.", "x.xx....x.x.....", "xx.x..x........."], plans: ["A.B.A.C.", "AB.CAB.D", "A.A.B.C."], most: 4, slides: 0.2 };
+    const place = ".hpf(200).orbit(3).room(.2).roomsize(2.2).roomlp(6500)";
+    song.part("tune", ["theme", "bridge"], [`note(${song.both((bars) => writeTune(bars, key, chance, line))}).clip(.85)`, `${song.player(lead.sound, lead.loud, lead.low, lead.high)}.velocity(rand.range(.85, 1)).release(.06)`, `${place}.pan(.54)`]);
+    song.part("solo", ["solo"], [`note(${writeBars(writeTune(song.theme, key, chance, { ...line, low: 60, high: 79, rhythms: ["x.xx.xx.x.x.....", "xxx.x.x...xxx...", "..x.xx.xx.x.x...", "x...x.xxx.x.xx.."], plans: ["AB.CAD.B", "ABC.ADB."], slides: 0.35 }))}).clip(.9)`, `${song.player("gm_electric_guitar_jazz", -19, 60, 79)}.velocity(rand.range(.75, 1)).release(.08)`, `${place}.pan(.46)`]);
+    const figures = chance.some(["r@2 ~ r ~ o r ~ r ~ 7 o ~ 5 7@2", "r@3 r ~@2 7 o ~@2 r@2 5 7 a@2", "r ~ r ~@2 r o ~ ~ r ~ 7 o@2 a@2", "r@2 ~@2 o ~ 7 r ~ r@2 ~ 5@2 a@2"], 2);
+    song.part("bass", ["groove", "theme", "bridge", "solo", "outro"], [`note(${song.both((bars) => bassFigure(bars, figures, key, chance))}).clip(.75)`, `${song.player(chance.pick(["gm_slap_bass_1", "gm_electric_bass_finger"]), -17.5, 28, 52)}.velocity(rand.range(.85, 1)).release(.03).lpf(2200).orbit(4)`]);
+    const kick = chance.pick([["x.x....x..x.....", "x.x....x..x..x.."], ["x..x..x...x..x.."], ["x.x.......xx....", "x.x...x...x....."]]);
+    song.drums(
+      "drums",
+      ["groove", "theme", "bridge", "solo", "outro"],
+      [
+        song.drum(kit, "bd", kick, -17),
+        song.drum(kit, "sd", ["....x.......x..."], -18.5),
+        song.drum(kit, "sd", [".......x.x.....x", ".x.....x.x......"], -31),
+        song.drum(kit, "hh", [chance.pick(["x.x.x.x.x.x.x.x.", "xxxxxxxxxxxxxx.x", "x.xxx.xxx.xxx.x."])], -28, ".velocity(rand.range(.5, 1)).pan(.56)"),
+        song.drum(kit, "oh", ["..............x."], -28, ".clip(.6)"),
+        song.drum(kit, "tb", ["....x.......x..."], -31, ".pan(.7)"),
+      ],
+      [`.bank("${kit.bank}").swingBy(${chance.pick([0.06, 0.12])}, 8)`, ".orbit(1).room(.12).roomsize(1.4).roomlp(6500)"],
+    );
+    song.part("crash", undefined, [song.drum(kit, "cr", [HELD], -24), `.bank("${kit.bank}")${song.accent(["theme", "solo"])}`, ".hpf(400).orbit(1)"]);
+  },
+};
+
+export const STYLES = { jazz, blues, soul, gospel, rnb, funk, hiphop, triphop, trap, drill, phonk, lofi, vaporwave, rock, country, bossa, samba, salsa, cumbia, tango, afrobeat, reggae, ska, dancehall, reggaeton, dub, disco, spacedisco, italodisco, citypop, house, classichouse, acidhouse, emotional, techhouse, frenchhouse, progressive, afrohouse, amapiano, tropical, dance, edm, hardstyle, techno, melodictechno, trance, psytrance, electro, breakbeat, garage, jerseyclub, footwork, dubstep, futurebass, jungle, dnb, synthwave, chiptune, ambient, space };

@@ -110,6 +110,28 @@ test("goes on to the next song when asked, and to another station at once", asyn
   assert.ok(asked.includes("c"));
 });
 
+test("a station picked while a song is being put on follows at once", async () => {
+  const played: string[] = [];
+  let wanted = "a";
+  const radio = createRadio({
+    next: () => ({ name: wanted, code: "" }),
+    position: () => 0,
+    cps: () => 0.5,
+    async play({ name }) {
+      played.push(name);
+      if (wanted === "a") {
+        wanted = "b";
+        radio.reconsider();
+      }
+      return true;
+    },
+  });
+  assert.equal(await radio.start(), true);
+  assert.deepEqual(played, ["a", "b"]);
+  assert.equal(radio.playing?.name, "b");
+  radio.stop();
+});
+
 test("passes over songs that cannot be loaded or played, and gives up when none can", async () => {
   const some = station({ broken: ["b"], missing: ["a", "c", "d"] });
   assert.equal(await some.radio.start(), true);

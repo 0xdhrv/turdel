@@ -217,8 +217,8 @@ function readFigure(figure: string): Step[] {
   });
 }
 
-/** Four notes to the bar: the root where a chord begins, and from there on foot to the next one. */
-export function walkingBass(bars: Bar[], key: Key, chance: Chance, low = 28, high = 48): string[] {
+/** A note on every beat, four to the bar as a rule: the root where a chord begins, and from there on foot to the next one. */
+export function walkingBass(bars: Bar[], key: Key, chance: Chance, low = 28, high = 48, beats = 4): string[] {
   const near = (pitchClass: number, to: number): number => {
     const choices: number[] = [];
     for (let pitch = lowest(pitchClass, low); pitch <= high; pitch += 12) choices.push(pitch);
@@ -228,18 +228,18 @@ export function walkingBass(bars: Bar[], key: Key, chance: Chance, low = 28, hig
   const first = last;
   return bars.map((bar, index) => {
     const steps: Step[] = [];
-    for (let beat = 0; beat < 4; beat++) {
+    for (let beat = 0; beat < beats; beat++) {
       const at = beat * 4;
       const chord = chordAt(bar, at);
-      const following = beat < 3 ? chordAt(bar, at + 4) : bars[(index + 1) % bars.length][0];
-      const changes = beat === 3 || following !== chord;
+      const following = beat < beats - 1 ? chordAt(bar, at + 4) : bars[(index + 1) % bars.length][0];
+      const changes = beat === beats - 1 || following !== chord;
       let pitch: number;
       if (chord.at === at) {
         pitch = near(chord.root, last);
         // The same chord again: come in on another of its notes.
         if (pitch === last) pitch = near((chord.root + chord.tones.find((tone) => tone >= 3)!) % 12, last);
       } else if (changes) {
-        const goal = index === bars.length - 1 && beat === 3 ? first : near(following.root, last);
+        const goal = index === bars.length - 1 && beat === beats - 1 ? first : near(following.root, last);
         const sides = [goal - 1, goal + 1, goal + 2].filter((side) => side !== last && side >= low && side <= high);
         pitch = !sides.length ? goal : sides.reduce((best, side) => (Math.abs(side - last) < Math.abs(best - last) && chance.maybe(0.7) ? side : best));
       } else {
@@ -249,7 +249,7 @@ export function walkingBass(bars: Bar[], key: Key, chance: Chance, low = 28, hig
       last = pitch;
       steps.push({ at, length: 4, word: noteName(pitch, key) });
     }
-    return writeBar(steps);
+    return writeBar(steps, beats * 4);
   });
 }
 

@@ -32,6 +32,8 @@ export interface Song {
   needs: Need[];
   /** Its time signature, when that is not 4/4 as a matter of course. */
   meter?: string;
+  /** The style it is in, for a song that is not from a station of that style. */
+  genre?: string;
   /** When it is on the air, in milliseconds since 1970: it is joined where it is by now. */
   airs?: number;
 }
@@ -70,6 +72,8 @@ const LOUDNESS: Record<string, number> = {
   piano: -21, gm_epiano1: -19, gm_epiano2: -24.5, gm_clavinet: -18.5, gm_drawbar_organ: -23.2, gm_percussive_organ: -23.5, gm_accordion: -17, gm_bandoneon: -16.5, gm_harmonica: -20,
   gm_electric_guitar_jazz: -21, gm_electric_guitar_clean: -18, gm_electric_guitar_muted: -27.5, gm_acoustic_guitar_nylon: -22,
   gm_vibraphone: -17, gm_kalimba: -27.4, gm_celesta: -17.8, gm_music_box: -19.3, gm_marimba: -27.3, gm_orchestral_harp: -16.4,
+  gm_acoustic_guitar_steel: -23.4, gm_banjo: -23.8, gm_overdriven_guitar: -15.7, gm_distortion_guitar: -16.6, gm_rock_organ: -29.5, gm_steel_drums: -22.4,
+  gm_fiddle: -18.5, gm_violin: -18.2, gm_trumpet: -21.2, gm_tenor_sax: -16.9,
   gm_flute: -19, gm_clarinet: -17.3, gm_muted_trumpet: -17.5, gm_soprano_sax: -18.2, gm_trombone: -21.5, gm_brass_section: -22,
   gm_string_ensemble_1: -21, gm_synth_strings_1: -21.2, gm_synth_strings_2: -17.5, gm_pad_halo: -18, gm_choir_aahs: -22, gm_voice_oohs: -17.8, gm_cello: -22,
   fmpiano: -24, saxello_vib: -19, harmonica: -21,
@@ -157,8 +161,7 @@ export class Writer {
   }
 
   /** How to ask for a sound at a loudness, in LUFS for a single note. */
-  gain(sound: string, loudness: number): string {
-    const own = LOUDNESS[sound];
+  gain(sound: string, loudness: number, own = LOUDNESS[sound]): string {
     if (own === undefined) throw new Error(`Nobody has measured ${sound}`);
     return round(10 ** ((loudness + this.trim - HEADROOM - own) / 20));
   }

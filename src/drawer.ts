@@ -4,6 +4,7 @@ import type { Editor } from "./editor.ts";
 import type { Engine, SliderSpec } from "./engine.ts";
 import type { ExportJob, ExportOptions } from "./render.ts";
 import { createScroll, createWheel } from "./scroll.ts";
+import type { Station } from "./radio.ts";
 import { type Settings, settings } from "./settings.ts";
 import type { Stage } from "./stage.ts";
 import { type Rgb, type Theme, mix } from "./theme.ts";
@@ -27,6 +28,10 @@ export interface Host {
   settingsChanged: (key: keyof Settings) => void;
   /** Shows a theme without keeping it; none goes back to the one that is set. */
   tryTheme: (name?: string) => void;
+  /** The station of the radio, when it is on. */
+  station: () => Station | undefined;
+  /** Goes over to a station right away, and turns the radio on if it is off. */
+  tuneIn: (station: Station) => void;
   startExport: (options: ExportOptions) => ExportJob;
   copy: (text: string) => void;
   notify: (message: string) => void;

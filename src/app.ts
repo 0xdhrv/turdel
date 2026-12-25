@@ -299,16 +299,20 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     if (!radio.on) return startRadio();
     if (radio.changing) return;
     const { airs } = radio.playing ?? {};
-    if (airs !== undefined && station() === "gmt") return notify(`Everyone hears this one. Next at ${gmt(airs + SLOT * 1000)} GMT`);
+    if (airs !== undefined && station() === "gmt") return notify(`Same for everyone, next at ${gmt(airs + SLOT * 1000)} GMT`);
     notify("The next one is coming in");
-    void radio.skip();
+    void radio.skip().then((good) => {
+      if (!good && radio.on) notify("The radio could not load its sounds. Is there a network?", true);
+    });
   }
 
   function tuneIn(to: Station): void {
+    const same = to === station();
     tuned = undefined;
     changeSetting("station", to);
     radio.reconsider();
     nextSong();
+    if (!same) notify(`Tuning in to ${stationName(to)}`);
   }
 
   /** Puts the song that plays among the player's own patterns. The radio goes on. */
@@ -366,6 +370,8 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
       }
     },
     tryTheme: (name = settings.theme) => wear(name),
+    station: () => (radio.on ? station() : undefined),
+    tuneIn,
     startExport: (options) => startExport({ ...options, folders }),
     copy,
     notify,
@@ -398,7 +404,8 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
       leaving = drawer;
       drawer.closed?.(host);
     }
-    if (next) bare = false;
+    // The stations go with the picture. All others have to do with the code.
+    if (next && name !== "stations") bare = false;
     drawer = next === drawer ? undefined : next;
     drawer?.opened?.(host);
   }
@@ -475,6 +482,7 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     { name: "Surprise me", keys: "", run: shuffle },
     { name: "Radio: play on by itself", keys: "Alt+R", run: toggleRadio },
     { name: "Radio: next song", keys: "Alt+J", run: nextSong },
+    { name: "Radio: change the station", keys: "Ctrl+K", run: () => show("stations") },
     { name: "Radio: keep this song", keys: "", run: keepSong },
     ...stations.map((each) => ({ name: `Radio station: ${stationName(each)}`, keys: "", run: () => tuneIn(each) })),
     { name: "Browse sounds", keys: "Ctrl+B", run: () => show("sounds") },
@@ -551,7 +559,8 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     [["ctrl+n"], () => open({ name: "untitled", code: "" })],
     [["ctrl+b", "f3"], () => show("sounds")],
     [["ctrl+g"], () => show("reference")],
-    [["ctrl+k", "f1"], explain],
+    [["ctrl+k"], () => (radio.on ? show("stations") : explain())],
+    [["f1"], explain],
     [["f4"], () => show("console")],
     [["ctrl+e", "f5"], () => show("export")],
     [["f6", "ctrl+,"], () => show("settings")],
@@ -724,6 +733,8 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     if (shortcut(key)) return true;
     if (bare) {
       if (radio.on && key.text === "n") nextSong();
+      // Emacs keys have their own use for this one, but only in the code.
+      else if (radio.on && matchesShortcut(key, "ctrl+k")) show("stations");
       else if (radio.on && key.text === "k") keepSong();
       else bare = false;
       return true;
@@ -895,12 +906,13 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     const spinner = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[Math.floor(clock / 80) % 10];
     let x = stage.text(2, y, engine.state.playing ? "▶ " : `${spinner} `, theme.accent);
     x = stage.text(x, y, engine.state.playing ? page.name : "Tuning in", theme.fg, { right }) + 2;
-    if (engine.state.playing && playing?.style) x = stage.text(x, y, playing.style === "gmt" ? `${gmt(Date.now(), true)} GMT  ${playing.meter}` : stationName(playing.style), theme.accent, { right }) + 2;
+    if (engine.state.playing && playing?.style) x = stage.text(x, y, playing.style === "gmt" ? `${gmt(Date.now(), true)} GMT  ${playing.genre} in ${playing.meter}` : stationName(playing.style), theme.accent, { right }) + 2;
     if (said) stage.text(x, y, said.text, color, { right });
     else {
       const next = playing?.airs === undefined ? "n next" : `Next at ${gmt(playing.airs + SLOT * 1000)}`;
-      const hints = `${next}   k keep   F8 picture   Any other key code`;
-      if (x + hints.length < right) stage.text(right - hints.length, y, hints, theme.muted);
+      const some = `${next}   k keep   Ctrl+K station`;
+      const hints = [`${some}   F8 picture   Any other key code`, some, `${next}   k keep`].find((each) => x + each.length < right);
+      if (hints) stage.text(right - hints.length, y, hints, theme.muted);
     }
   }
 
@@ -1004,7 +1016,12 @@ export function createApp({ engine, page: first, folders = [], quit, wake, outpu
     paintPicture(from, columns * 2, rows * 4);
     const theirs = strudelCanvas();
     if (theirs.draws > 0 && engine.state.playing) paintMarks(stage, theme, theirs, 0, 0, from.rect);
-    if (bare) return paintCaption(rows - 1);
+    if (bare) {
+      paintCaption(rows - 1);
+      const typed = paintDrawer(from);
+      if (typed) from.cursor = { ...typed, shape: "bar" };
+      return;
+    }
 
     const typing = !drawer && !prompt && !question;
     const flash = settings.flash ? Math.max(0, 1 - (clock - evaluatedAt) / 260) : 0;

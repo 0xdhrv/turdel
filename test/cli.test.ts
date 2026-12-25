@@ -62,6 +62,20 @@ test("knows its radio stations", () => {
   assert.match(stderr, /no station called polka\. There are all, jazz, .*patterns/);
 });
 
+test("completes stations in bash and prints a script for every shell", () => {
+  for (const shell of ["zsh", "bash", "fish"]) assert.match(run(["completion", shell]).stdout, /jazz .*italodisco .*gmt/, shell);
+  const { status, stderr } = run(["completion", "tcsh"]);
+  assert.equal(status, 1);
+  assert.match(stderr, /only for zsh, bash, fish/);
+  const complete = (...words: string[]) => {
+    const script = `${run(["completion", "bash"]).stdout}\nCOMP_WORDS=(turdel ${words.join(" ")}); COMP_CWORD=${words.length}; _turdel; echo "\${COMPREPLY[*]}"`;
+    return spawnSync("bash", ["--norc", "-c", script], { encoding: "utf8" }).stdout.trim();
+  };
+  assert.equal(complete("radio", "ita"), "italodisco");
+  assert.equal(complete("ra"), "radio");
+  assert.equal(complete("play", "ita"), "", "a pattern is a file: bash's own completion does it");
+});
+
 test("says which library to install where Linux lacks one", () => {
   const broken = (library: string) => {
     const source = `throw new Error("${library}: cannot open shared object file: No such file or directory")`;

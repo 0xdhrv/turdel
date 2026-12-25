@@ -125,6 +125,7 @@ export function createRadio<T extends Track>({ next, prepare = async () => true,
   /** Moves on to a track that plays. One that is broken is passed over, and what played goes on meanwhile. */
   async function change(): Promise<boolean> {
     changing = true;
+    let played = false;
     try {
       for (let tries = 0; tries < TRIES && on; tries++) {
         const chosen = (coming ??= choose());
@@ -139,10 +140,13 @@ export function createRadio<T extends Track>({ next, prepare = async () => true,
         const length = track.cycles ?? Math.max(2, Math.round((STAY * cps()) / 4)) * 4;
         // What is on the air is not faded: it is over before the next one is put on.
         until = track.airs === undefined ? length - (track.fade ?? FADE) : length + 1;
+        played = true;
+        // Another station was picked while this one was being put on.
+        if (coming) continue;
         coming = choose();
         return true;
       }
-      return false;
+      return played;
     } finally {
       changing = false;
     }

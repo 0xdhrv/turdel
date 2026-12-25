@@ -17,7 +17,7 @@ Everything turdel does. For what it is and how to install it, see the [README](.
 | Ctrl+O | patterns: open, new, copy, rename, delete |
 | Ctrl+B | sounds: search, hear, insert |
 | Ctrl+G | reference: 568 functions with examples |
-| Ctrl+K | explain the word under the cursor; hovering works too |
+| Ctrl+K | explain the word under the cursor; hovering works too, and so does F1. While the radio is on: change the station |
 | F10 | sliders: all of them in one place |
 | Alt+T | tracks: mute and solo |
 | Alt+G | go to a part of the code |
@@ -58,12 +58,12 @@ Sliders in the code can be dragged with the mouse, and so can the scrollbar at t
 
 **Alt+R** is for leaving it on. The radio writes songs, each a new one: a key and a tempo, chords for a theme and a bridge, a tune made from a few motifs, a band to play them, and an arrangement from intro to outro. They last two to four minutes. Alt+R again turns it off and leaves the song that plays; so does changing its code. Stopping the music stops the radio.
 
-**Stations** are in Ctrl+P and in the settings:
+**Stations** are in **Ctrl+K** while the radio is on: type a part of the name, and Enter goes over to it right away. They are in Ctrl+P and in the settings, too:
 
 | Station | |
 | --- | --- |
 | Everything | goes round all the styles, in tempos and keys that go together |
-| Jazz, Bossa nova, Lo-fi, Deep house, Disco, Dub, Synthwave, Ambient | one style |
+| Jazz, Blues, Soul, Gospel, R&B, Funk, Hip-hop, Trip-hop, Trap, Drill, Phonk, Lo-fi, Vaporwave, Rock, Country, Bossa nova, Samba, Salsa, Cumbia, Tango, Afrobeat, Reggae, Ska, Dancehall, Reggaeton, Dub, Disco, Space disco, Italo disco, City pop, Deep house, Classic house, Acid house, Emotional house, Tech house, French house, Progressive house, Afro house, Amapiano, Tropical house, Dance, EDM, Hardstyle, Techno, Melodic techno, Trance, Psytrance, Electro, Breakbeat, UK garage, Jersey club, Footwork, Dubstep, Future bass, Jungle, Drum & bass, Synthwave, Chiptune, Ambient, Space | one style |
 | Your patterns | the examples and your own patterns, each once before any comes again, for about two minutes each |
 | GMT | the same song for everyone, at the same moment |
 
@@ -71,13 +71,21 @@ Sliders in the code can be dragged with the mouse, and so can the scrollbar at t
 
 The next song is written and its sounds are loaded while the current one still plays. In the last bars the two play together while one gets quieter and the other louder, and the tempo glides from one to the other. Without a network only songs whose sounds have been loaded once can be played. If there is none, the current one goes round again.
 
-**GMT** (`turdel radio gmt`) plays the same bar in every terminal at the same time, and nothing is sent for that. A song begins every three minutes, counted in GMT. The number of those three minutes is what the song is written from, and the time that has passed since is the place at which you join it. It uses only synths, so it needs no downloads and no network, not even the first time. The time signature goes by the clock, too: 4/4 on the hour, 3/4 at three past, then 6/8, 5/4 and 7/8, and round again. Alt+J does not skip here, because everyone hears the same.
+**GMT** (`turdel radio gmt`) plays the same bar in every terminal at the same time, and nothing is sent for that. A song begins every three minutes, counted in GMT. The number of those three minutes is what the song is written from, and the time that has passed since is the place at which you join it. Every genre of the radio has its turn, on a timetable that comes round every eight hours, so it is the same every day. The band is made of synths alone, from an upright bass to brushes and a muted horn, so it needs no downloads and no network, not even the first time. The time signature goes by the clock, too: 4/4 on the hour, 3/4 at three past, then 6/8, 5/4 and 7/8, and round again. Alt+J does not skip here, because everyone hears the same.
 
 How closely two terminals agree depends on their clocks. Computers that set theirs from the network are usually within a few hundredths of a second; one that is a minute wrong is a minute wrong here. Bluetooth headphones can add a delay that the system does not report. Both need the same version of turdel, as another one may write other songs.
 
 The songs are mastered: made clearer, wider and as loud as streamed music, without clipping. The line `// @mastered` in the code asks for it, live and in exports. Delete it to hear the plain mix, or add it to a pattern of your own. strudel.cc does not know it, so a song is quieter there.
 
-`turdel radio` begins with the radio on and only the picture, with the name of the song below it. `n` goes on to the next song, `k` keeps this one, F8 changes the picture, any other key shows the code, F12 hides it again, and Ctrl+C quits. `turdel radio lofi` picks a station for this once: `all`, `jazz`, `bossa`, `lofi`, `house`, `disco`, `dub`, `synthwave`, `ambient`, `patterns` or `gmt`. With `--plain`, or without a terminal, it only names the songs.
+`turdel radio` begins with the radio on and only the picture, with the name of the song below it. `n` goes on to the next song, `k` keeps this one, Ctrl+K changes the station, F8 changes the picture, any other key shows the code, F12 hides it again, and Ctrl+C quits. `turdel radio lofi` picks a station for this once: `all`, `jazz`, `blues`, `soul`, `gospel`, `rnb`, `funk`, `hiphop`, `triphop`, `trap`, `drill`, `phonk`, `lofi`, `vaporwave`, `rock`, `country`, `bossa`, `samba`, `salsa`, `cumbia`, `tango`, `afrobeat`, `reggae`, `ska`, `dancehall`, `reggaeton`, `dub`, `disco`, `spacedisco`, `italodisco`, `citypop`, `house`, `classichouse`, `acidhouse`, `emotional`, `techhouse`, `frenchhouse`, `progressive`, `afrohouse`, `amapiano`, `tropical`, `dance`, `edm`, `hardstyle`, `techno`, `melodictechno`, `trance`, `psytrance`, `electro`, `breakbeat`, `garage`, `jerseyclub`, `footwork`, `dubstep`, `futurebass`, `jungle`, `dnb`, `synthwave`, `chiptune`, `ambient`, `space`, `patterns` or `gmt`. With `--plain`, or without a terminal, it only names the songs.
+
+**Tab** completes commands and stations, such as `turdel radio ita` + Tab, once your shell knows them. Add one line to its settings:
+
+| Shell | File | Line |
+| --- | --- | --- |
+| zsh | `~/.zshrc` | `source <(turdel completion zsh)` |
+| bash | `~/.bashrc` | `source <(turdel completion bash)` |
+| fish | `~/.config/fish/config.fish` | `turdel completion fish \| source` |
 
 ## Looks
 

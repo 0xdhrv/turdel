@@ -349,7 +349,8 @@ export async function createEngine(options: EngineOptions = {}) {
   // --- on the air --------------------------------------------------------------
 
   /** A pattern whose place is given by the clock on the wall, and not by when it was put on. */
-  let asked: Airing | undefined;
+  let asked: (Airing & { orbits: number[] }) | undefined;
+  let ownChannels = options.multiChannelOrbits ?? false;
   let airing: (Airing & { cps: number }) | undefined;
   /** Its first cycle, for the scheduler. The bars before it are the silence in which it is put on. */
   const LEAD = 8;
@@ -383,12 +384,18 @@ export async function createEngine(options: EngineOptions = {}) {
   }
 
   /** Puts a pattern on at the place it has by now, and keeps it there. */
-  function air(pattern: any, wanted: Airing): any {
+  function air(pattern: any, { orbits, ...wanted }: Airing & { orbits: number[] }): any {
     const { scheduler } = repl;
     const mine = (airing = { ...wanted, cps: scheduler.cps });
     if (scheduler.started) deck = (deck + 1) % DECKS;
     else deck = 0;
     origin = LEAD;
+    // Whoever joins in the middle may hear a kick before the chords it ducks, and Strudel refuses to duck an orbit nobody has used.
+    const controller = webaudio.getSuperdoughAudioController();
+    for (const each of orbits) {
+      const orbit = each + deck * ORBITS;
+      controller.getOrbit(orbit, ownChannels ? [orbit * 2 - 2, orbit * 2 - 1] : undefined);
+    }
     offset = readOffset();
     // A clock that has not started yet begins this much later.
     jump(scheduler.started ? scheduler.clock.getPhase() : context.currentTime + scheduler.clock.minLatency);
@@ -511,7 +518,7 @@ export async function createEngine(options: EngineOptions = {}) {
     state.error = undefined;
     damaged.clear();
     // A pattern that sets no tempo was written for Strudel's own, not for the one the last pattern left behind.
-    asked = air;
+    asked = air && { ...air, orbits: [...code.matchAll(/\.orbit\((\d+)\)/g)].map(([, orbit]) => Number(orbit)) };
     fading = !air && fadeCycles > 0 && state.playing ? { cycles: fadeCycles, cps: repl.scheduler.cps, resets: !/\bset[cC]p[sm]\s*\(/.test(code) } : undefined;
     // Strudel refuses empty code; an empty page is simply silence.
     const pattern = await repl.evaluate(code.trim() ? code : "silence", autostart);
@@ -766,6 +773,7 @@ export async function createEngine(options: EngineOptions = {}) {
     setPolyphony(max: number, multiChannel: boolean) {
       webaudio.setMaxPolyphony(max);
       webaudio.setMultiChannelOrbits(multiChannel);
+      ownChannels = multiChannel;
     },
     async close() {
       clearInterval(settling);

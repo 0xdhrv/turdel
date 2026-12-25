@@ -4,7 +4,10 @@ Changes to the `turdel-sounds` npm package. The website is released on its own a
 
 ## Unreleased
 
-- A radio station that everyone hears at the same time: `turdel radio gmt`, or "Radio station: GMT" in Ctrl+P. The song, its time signature and the place in it follow from the time in GMT, so two terminals play the same bar at the same moment. It uses only synths and never needs a network. New songs begin every three minutes, in 4/4, 3/4, 6/8, 5/4 and 7/8 by turns.
+- A radio station that everyone hears at the same time: `turdel radio gmt`, or "Radio station: GMT" in Ctrl+P. The song, its time signature and the place in it follow from the time in GMT, so two terminals play the same bar at the same moment. New songs begin every three minutes, in 4/4, 3/4, 6/8, 5/4 and 7/8 by turns, and in all sixty genres of the radio. The instruments are all made of synths, so it never needs a network.
+- Fifty-two more genres for the radio: blues, soul, R&B, funk, hip-hop, afrobeat, reggae, space disco, classic house, emotional house, tech house, French house, progressive house, afro house, amapiano, tropical house, dance, EDM, techno, melodic techno, trance, UK garage, dubstep, future bass, drum & bass, space, trip-hop, trap, phonk, reggaeton, city pop, acid house, electro, breakbeat, Jersey club, jungle, hardstyle, chiptune, rock, country, gospel, ska, salsa, samba, cumbia, tango, dancehall, drill, footwork, psytrance, Italo disco and vaporwave. Each is a station of its own, such as `turdel radio rnb` or `turdel radio dnb`.
+- Ctrl+K changes the station while the radio is on, with the picture still there: type a part of the name and press Enter. F1 still explains the word under the cursor.
+- Tab completes commands and radio stations in zsh, bash and fish, after `source <(turdel completion zsh)`. The guide has the line for each shell.
 
 ## 0.3.0 (2026-12-24)
 

@@ -8,7 +8,7 @@ import { clearLog, entries } from "./log.ts";
 import { type SavedPattern, freeName, listExamples, listPatterns, metadata, renamePattern, savePattern, trashPattern } from "./patterns.ts";
 import { type Entry, reference } from "./reference.ts";
 import type { ExportJob } from "./render.ts";
-import { stationName, stations } from "./radio.ts";
+import { type Station, stationName, stations } from "./radio.ts";
 import { createScroll } from "./scroll.ts";
 import { type Settings, backdrops, changeSetting, pixelStyles, settings } from "./settings.ts";
 import { type Rgb, type Theme, loadTheme, mix, themeLabel, themeNames } from "./theme.ts";
@@ -675,9 +675,59 @@ function commandsPanel(commands: Command[]): Panel {
   };
 }
 
-export type PanelName = "commands" | "patterns" | "sounds" | "reference" | "console" | "export" | "settings" | "themes" | "sliders" | "tracks" | "outline" | "versions";
+// --- stations --------------------------------------------------------------
+
+function stationsPanel(): Panel {
+  const choice = createChoice();
+  const field = createField();
+  let shown = stations;
+  const pick = (station: Station | undefined, host: Host) => {
+    if (!station) return;
+    host.close();
+    if (station !== host.station()) host.tuneIn(station);
+  };
+  return {
+    title: "Radio stations",
+    help: "Enter tune in",
+    opened(host) {
+      field.value = "";
+      shown = stations;
+      choice.set(Math.max(0, stations.indexOf(host.station() ?? "all")));
+    },
+    paint(stage, theme, area, host) {
+      const cursor = field.paint(stage, theme, area.x + 2, area.y, area.x + area.columns, `Search ${stations.length} stations`);
+      const list = { ...area, y: area.y + 2, rows: area.rows - 2 };
+      const now = host.station();
+      choice.fit(shown.length, list.rows);
+      if (!shown.length) stage.text(area.x + 2, list.y, "Nothing matches", theme.muted);
+      for (let index = 0; index < list.rows; index++) {
+        const station = shown[choice.top + index];
+        if (station) row(stage, theme, list, list.y + index, stationName(station), choice.top + index === choice.index, station === now ? "on" : "", station === now ? theme.accent : theme.fg);
+      }
+      return cursor;
+    },
+    click: (at, _, host) => pick(at >= 2 ? shown[choice.top + at - 2] : undefined, host),
+    key(key, host) {
+      if (choice.key(key)) return true;
+      if (key.name === "enter") pick(shown[choice.index], host);
+      else if (field.key(key)) {
+        const query = field.value.toLowerCase().trim();
+        const names = (station: Station) => [station, stationName(station).toLowerCase()];
+        const matches = stations.filter((station) => query.split(" ").every((word) => names(station).some((name) => name.includes(word))));
+        // "dance" is Dance first, and only then Dancehall.
+        const exact = matches.filter((station) => names(station).includes(query));
+        shown = [...exact, ...matches.filter((station) => !exact.includes(station))];
+        choice.set(0);
+      } else return false;
+      return true;
+    },
+  };
+}
+
+export type PanelName = "stations" | "commands" | "patterns" | "sounds" | "reference" | "console" | "export" | "settings" | "themes" | "sliders" | "tracks" | "outline" | "versions";
 
 export const createPanels = (commands: Command[]) => ({
+  stations: stationsPanel(),
   commands: commandsPanel(commands),
   patterns: patternsPanel(),
   sounds: soundsPanel(),
